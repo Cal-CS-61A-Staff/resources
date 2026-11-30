@@ -550,6 +550,8 @@ contexts:
     // Box("n", 7): Box(Int)
     ```)
   ]
+  - #sub[Product type]: built by #sub[combining] (#c("Circle"): #c("name") #sub[and] #c("radius")).
+  - #sub[Sum type]: built by #sub[choosing] (#c("Shape"): #c("Circle") #sub[or] #c("Square")).
   - #g("Square(\"tile\", 2)") or #g("Square(name: \"tile\", side: 2)")
   - #g("shape.name") works because #sub[every] variant has #c("name") in the same position with the same type. For other fields, use #g("case"):
   #gl(```
