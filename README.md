@@ -17,6 +17,10 @@ Resources pages link to the files there and fetch the exam indexes from there.
 - `guides/src/<semester>/` — Typst sources for that semester's study guides,
   plus renders of guides still in progress. `_config.yml` excludes this
   directory from the site.
+- `exam-prep/<semester>/` — that semester's weekly exam prep worksheets and
+  solutions, e.g. `exam-prep/fa26/61a-exam-prep-week-3.pdf` and
+  `61a-exam-prep-week-3-sol.pdf`, served at
+  `https://cs61a.org/resources/exam-prep/fa26/61a-exam-prep-week-3.pdf`.
 - `_exams/` — exam-problem indexes by topic and `exam_files.json`, the file
   manifest (see its README). `_config.yml` includes this directory in the site.
 - `scripts/` — maintenance scripts (not published).
