@@ -132,7 +132,7 @@ contexts:
       push: dq
     - match: "'"
       push: sq
-    - match: '(?i)\b(SELECT|FROM|JOIN|ON|WHERE|GROUP|BY|HAVING|ORDER|LIMIT|AS|AND|OR|NOT|UNION|CREATE|TABLE|DROP|IF|EXISTS|INSERT|INTO|VALUES|UPDATE|SET|DELETE|DESC|ASC|LIKE|UNIQUE|DISTINCT)\b'
+    - match: '(?i)\b(SELECT|FROM|JOIN|ON|WHERE|GROUP|BY|HAVING|ORDER|LIMIT|AS|AND|OR|NOT|UNION|CREATE|TABLE|DROP|IF|EXISTS|INSERT|INTO|VALUES|UPDATE|SET|DELETE|DESC|ASC|LIKE|UNIQUE|DISTINCT|NULL)\b'
       scope: keyword.control.sql
     - match: '(?i)\b(COUNT|SUM|AVG|MAX|MIN|substr|instr|length|abs|round)\b(?=\()'
       scope: support.function.sql
@@ -952,7 +952,7 @@ contexts:
 
 #sec[Expressions, Sorting & Limiting][
   - #s("SELECT age * 7 AS dog_years") names a column. The name can be used in #s("WHERE"), #s("ORDER BY"), #s("HAVING").
-  - Operators: #s("+ - * / %"), #s("= == != <> < <= > >="), #s("AND OR NOT"), #s("||").
+  - Operators: #s("+ - * / %") #s("= (==) != (<>) < <= > >=") #s("AND OR NOT") #s("||")
   - #sub[Integer division truncates]: #s("7 / 2") is #c("3"), but #s("7.0 / 2") is #c("3.5").
   - Strings use #c("'") or #c("\""). #sub[Unquoted names are columns.]
   - #s("ORDER BY age") increasing. #s("ORDER BY age DESC") decreasing. #s("ORDER BY a, b") breaks ties in #c("a") using #c("b").
@@ -965,8 +965,7 @@ contexts:
   ```)
   #sq(```
   -- the 5 oldest movies
-  CREATE TABLE oldest AS
-    SELECT title, year FROM titles ORDER BY year LIMIT 5;
+  SELECT title, year FROM titles ORDER BY year LIMIT 5;
   -- runtime in hours of the 20 longest movies
   SELECT title, runtime / 60.0 FROM titles
     ORDER BY runtime DESC LIMIT 20;
@@ -996,21 +995,23 @@ contexts:
 
 // =============================== JOINS =============================
 #sec[Joining Tables][
-  #s("a JOIN b") pairs #sub[every] row of #c("a") with #sub[every] row of #c("b") (3 × 4 = 12 pairs). #s("ON") #ph("[condition]") keeps matching pairs.
+  #s("a JOIN b") pairs every row of #c("a") with every row of #c("b"). \
+  #s("ON") #ph("[condition]") keeps only matching pairs.
   #grid(columns: (1.5fr, 1fr), column-gutter: 4pt,
-    [#sub[titles] #rtab(size: 0.8em, ("tconst", "title", "year"), ("tt0058331", "Mary Poppins", "1964"), ("tt14205554", "KPop Demon Hunters", "2025"), ("tt8404614", "The Two Popes", "2019"))],
-    [#sub[ratings] #rtab(size: 0.8em, ("tconst", "avgRating"), ("tt0058331", "7.8"), ("tt14205554", "7.6"))],
+    [#sub[titles] #rtab(size: 0.8em, ("tconst", "title", "year"), ("tt583", "Mary Poppins", "1964"), ("tt142", "KPop Demon Hunters", "2025"), ("tt581", "Goldfinger", "1964"))],
+    [#sub[ratings] #rtab(size: 0.8em, ("tconst", "avgRating"), ("tt583", "7.8"), ("tt142", "7.6"))],
   )
   #sq(```
   SELECT * FROM titles JOIN ratings
     ON titles.tconst = ratings.tconst;
   ```)
   #rtab(size: 0.8em, ("tconst", "title", "year", "tconst", "avgRating"),
-    ("tt0058331", "Mary Poppins", "1964", "tt0058331", "7.8"),
-    ("tt14205554", "KPop Demon Hunters", "2025", "tt14205554", "7.6"))
-  #text(fill: GREY)[Without #s("ON"): all 3 × 2 = 6 combinations (a #sub[cross join]).]
-  - Use #s("table.column") when a column name appears in more than one table. Otherwise, the table name may be left out.
-  - Add another #s("JOIN ... ON") for each additional table. An #s("ON") can combine several conditions with #s("AND").
+    ("tt583", "Mary Poppins", "1964", "tt583", "7.8"),
+    ("tt142", "KPop Demon Hunters", "2025", "tt142", "7.6"))
+  With no #s("ON"), it would give all 3 × 2 = 6 pairs (a #sub[cross join]).
+  - Use #s("table.column") when a column name appears in more than one table. Otherwise, the table name is optional.
+  - Add another #s("JOIN ... ON") for each additional table. 
+  - Combine several conditions into one with #s("AND") and #s("OR").
   #sq(```
   -- each James Bond film and the actor who played Bond
   SELECT title, name
@@ -1020,11 +1021,15 @@ contexts:
                   ON principals.nconst = names.nconst
     WHERE character = "James Bond";
   ```)
-  #rtab(size: 0.85em, ("title", "name"), ("Goldfinger", "Sean Connery"), ("...", "..."))
+  #grid(columns: (auto, auto, auto), column-gutter: 4pt,
+    [#sub[principals] #rtab(size: 0.74em, inset-y: 0.9pt, ("tconst", "nconst", "character"), ("tt581", "nm125", "James Bond"), ("tt583", "nm267", "Mary Poppins"))],
+    [#sub[names] #rtab(size: 0.74em, inset-y: 0.9pt, ("nconst", "name"), ("nm125", "Sean Connery"), ("nm267", "Julie Andrews"))],
+    [#sub[result] #rtab(size: 0.74em, inset-y: 0.9pt, ("title", "name"), ("Goldfinger", "Sean Connery"))],
+  )
   #note[#s("FROM a, b WHERE c") means the same as #s("FROM a JOIN b ON c")]
 ]
 
-#sec[Joining a Table with Itself][
+#sec[Self-Joins][
   To compare one row to another row of the same table, give each copy a name with #s("AS") (#sub[required]).
   #sq(```
   -- remakes: two movies with the same title
@@ -1050,6 +1055,7 @@ contexts:
   ][
     #rtab(size: 0.85em, ("MAX(age)", "COUNT(*)"), ("10", "4"))
   ]
+  - #s("COUNT(col)") counts rows where #c("col") is #sub[not] #s("NULL") (same as #s("COUNT(*)") if #c("col") has no #s("NULL")s). It does #sub[not] count unique values: #s("COUNT(DISTINCT col)") does.
   - With 2+ args, #s("MAX") and #s("MIN") #sub[aren't] aggregates: #s("MAX(3, 8)") is 8 for each row, like Python's #kg("max").
   - #sub[Bare columns:] selected but not aggregated or grouped. With exactly one #s("MAX(x)") or #s("MIN(x)"), SQLite takes them from the max/min row (per group).
   #sq(```
