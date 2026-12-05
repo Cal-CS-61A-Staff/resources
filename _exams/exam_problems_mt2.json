@@ -4,7 +4,9 @@
     {
       "label": "fa26-mt2",
       "name": "Fall 2026 Midterm 3",
-      "playlist_links": [],
+      "playlist_links": [
+        "https://www.youtube.com/playlist?list=PLWlhOf0sYFuQ"
+      ],
       "problems": [
         {
           "number": "1",
