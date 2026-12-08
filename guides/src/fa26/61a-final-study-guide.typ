@@ -14,7 +14,7 @@
 //  • BASE is the one knob for density.
 // =====================================================================
 
-#let BASE = 5.2pt
+#let BASE = 5.5pt
 #let MONO = ("Menlo", "DejaVu Sans Mono")
 #let SANS = ("Helvetica Neue", "Helvetica", "Arial", "Liberation Sans", "DejaVu Sans")
 
@@ -27,9 +27,12 @@
 #let CSTROKE = rgb("#6b7079")
 #let CTEXT = rgb("#4a4f57")
 #let DOT = rgb("#1a86d6")
+#let PURPLE = rgb("#a06cd5")
 #let YEL = rgb("#fdf6c3")
 #let PTR = rgb("#1f5f8b")
 #let HEAD = rgb("#e4e6ea")
+#let JA = rgb("#2e7d32")  // rows of the first joined table
+#let JB = rgb("#2f6fc4")  // rows of the second
 
 // ---------- syntax theme for code ----------
 #let THEME = bytes(```
@@ -128,6 +131,7 @@ contexts:
   main:
     - match: '--.*$'
       scope: comment.line.sql
+    - match: '\[[a-z]+\]'  # placeholders such as [table] aren't keywords
     - match: '"'
       push: dq
     - match: "'"
@@ -178,6 +182,7 @@ contexts:
 #let sub(t) = text(weight: "bold", t)
 #let g(s) = raw(s, lang: "gleam")          // inline Gleam
 #let s(t) = raw(t, lang: "sql61a")         // inline SQL
+#let fn(t) = text(fill: rgb("#007020"), t) // an aggregate function's name without parentheses
 #let gr(t) = text(fill: GREY, t)
 
 // ---------- layout helpers ----------
@@ -226,6 +231,7 @@ contexts:
 // ---------- code rendering ----------
 #let MARKS = (
   dot: b => box(stroke: (paint: DOT, thickness: 0.5pt, dash: (0.8pt, 0.8pt)), radius: 1.5pt, outset: (x: 0.6pt, top: 0.7pt, bottom: 0.5pt), b),
+  pur: b => box(stroke: (paint: PURPLE, thickness: 0.5pt, dash: (0.8pt, 0.8pt)), radius: 1.5pt, outset: (x: 0.6pt, top: 0.7pt, bottom: 0.5pt), b),
   red: b => hl(rgb("#ffbab8"), b),
   yel: b => hl(rgb("#fdeb3b"), b),
   grn: b => hl(rgb("#eefac9"), b),
@@ -305,6 +311,30 @@ contexts:
   place(top + left, curve(fill: color, stroke: none, curve.move(P(..b)),
     curve.line(P(bx - wid * cy, by + wid * cx)), curve.line(P(bx + wid * cy, by - wid * cx)), curve.close()))
 }
+// A Gleam type with an example to the left of each variant: rows are (example, variant)
+// pairs, and the type's name is bold. Positions are (column, row), counting characters and
+// lines (each `pitch` tall) from 0. `extra` takes functions to place content and draw dotted lines at positions.
+#let typefig(title, name, rows, height: auto, pitch: 1.3em, size: 0.9em, ..extra) = {
+  set text(size: size)
+  show regex("\b" + name + "\b"): set text(weight: "bold")
+  let tcol = 22  // column where the type starts
+  let at(col, row) = (col * 0.602em, row * pitch)
+  let put(col, row, body) = place(top + left, dx: at(col, row).at(0), dy: at(col, row).at(1), body)
+  let join(..pts) = context pline(..pts.pos().map(p => at(..p).map(v => v.to-absolute() / 1pt)),
+    stroke: (paint: DOT, thickness: 0.5pt, dash: (0.8pt, 0.8pt)))
+  let example(body) = box(width: tcol * 0.602em, align(right, body))
+  let n = rows.len()
+  block(width: 100%, height: (if height == auto { n + 1.9 } else { height }) * pitch, {
+    put(-1, 0, example(sub(title)))
+    put(tcol, 0, gl("pub type " + name + " {"))
+    for (i, (e, v)) in rows.enumerate() {
+      put(-1, i + 1, example(gl(e)))
+      put(tcol + 2, i + 1, gl(v))
+    }
+    put(tcol, n + 1, gl("}"))
+    for f in extra.pos() { f(put, join) }
+  })
+}
 // A drawn table with top-left (x, y); widths in pt; rh = row height.
 // colors: optional per-row text colors (excluding header).
 #let dtable(x, y, widths, head, rows, rh: 7.5, sz: 4.6, colors: none) = {
@@ -333,9 +363,98 @@ contexts:
 #part[Gleam]
 #sec(rule: false)[][
   #sub[Functional programming:] programs are data definitions and #sub[pure functions] that generate data.
-  - A function body is an #sub[expression]. A call's value is the value of its body (#sub[no] #kg("return")).
-  - All values are #sub[immutable]. There are #sub[no] #kg("for")/#kg("while") loops: iterate with recursion.
+  - The bodies of Gleam functions are all #sub[expressions], which can be:
+    - #box(width: 70pt)[Literal expressions:] #g("2")#h(8pt)#g("3.3")#h(8pt)#g("True")#h(8pt)#g("\"Hello\"")
+    - #box(width: 70pt)[Call expressions:] #g("f(2, 3)")
+    - #box(width: 70pt)[Let expressions:] #g("let x = 4")
+    - #box(width: 70pt)[Echo expressions:] #g("echo x")
+    - Case expressions:
+      #two(cols: (auto, 1fr), gap: 12pt)[
+        #gl(```
+        case x > 3 {
+          True -> "big"
+          False -> "not big"
+        }
+        ```)
+      ][
+        #gl(```
+        case x {
+          3 -> "three"
+          4 -> "four"
+          _ -> "not three or four"
+        }
+        ```)
+      ]
+  - #sub[No #kg("return") in Gleam.] Instead of multiple #kg("return") statements, Gleam returns the value of the #g("case") expression.
+  #two(cols: (auto, 1fr), gap: 5pt)[
+    #sub[Python]
+    #py(size: 0.94em, ```
+    def fib(n):
+        if n == 0:
+            return 0
+        elif n == 1:
+            return 1
+        else:
+            return fib(n - 2) + fib(n - 1)
+    ```)
+  ][
+    #sub[Gleam]
+    #gl(size: 0.94em, ```
+    fn fib(n) {
+      case n {
+        0 -> 0
+        1 -> 1
+        _ -> fib(n - 2)
+             + fib(n - 1)
+      }
+    }
+    ```)
+  ]
+  - All values are #sub[immutable]. There are #sub[no] #kg("for")/#kg("while") statements, so recursion is required to iterate:
+  // Matching lines of the two versions are side by side, joined by dashed lines. In `at`,
+  // columns and rows count characters and lines of the code, from 0.
+  #{
+    set text(size: 0.92em)
+    let at(col, row) = (col * 0.602em, row * 1.19em)
+    let gcol = 36.5  // column where the Gleam code starts
+    let dash(row, from, to) = place(top + left, line(start: at(from, row + 0.55), end: at(to, row + 0.55),
+      stroke: (paint: DOT, thickness: 0.4pt, dash: (1pt, 1pt))))
+    let down(from, to) = context {
+      let (a, b) = (at(gcol + from, 2.05), at(gcol + to, 3.0)).map(p => p.map(v => v.to-absolute() / 1pt))
+      arrow(a, b, color: DOT, width: 0.4)
+    }
+    block(sub[Python] + h((gcol - 6) * 0.602em) + sub[Gleam])
+    block(width: 100%, {
+      place(top + left, dy: 1.19em, py(```
+      def sum_first(n):
+          k = 1
+          total = 0
+          while k <= n:
+              k, total = k + 1, total + k
+
+          return total
+      ```))
+      dash(4, 17.5, gcol + 1.5)
+      dash(5, 35.5, gcol + 3.5)
+      dash(7, 16.5, gcol + 3.5)
+      down(14.5, 15.5)
+      down(17.5, 20)
+      pad(left: gcol * 0.602em, gl(```
+      fn sum_first(n) {
+        sum_from(n, 1, 0)
+      }
+      fn sum_from(n, k, total) {
+        case k <= n {
+          True -> sum_from(n,
+              k + 1, total + k)
+          False -> total
+        }
+      }
+      ```))
+    })
+  }
   - Types are #sub[Capitalized] (#g("Int"), #g("Float"), #g("Bool"), #g("String"), #g("List(Int)")). The #sub[compiler checks types] before running (unlike Python's type hints): a mismatch won't compile.
+  - Type annotations are optional and can be inferred from uses.
   #gl(```
   pub fn sum_squares(x: Int, y: Int) -> Int {
     x * x + y * y
@@ -344,24 +463,79 @@ contexts:
     echo sum_squares(3, 4)  // 25
   }
   ```)
-  - #g("pub fn main") runs the program.
   - #g("echo") displays a value (like #kg("print")).
-  - #g("assert") #ph("<bool>") fails if it's #g("False") (used in tests).
-  #grid(columns: (auto, auto, 1fr), column-gutter: 5pt, row-gutter: 1.5pt,
+  #text(size: 0.94em, grid(columns: (auto, auto, 1fr), column-gutter: 5pt, row-gutter: 1.5pt,
     [Int], [#g("+ - * / %  < <= > >=")], gr[#g("7 / 2 == 3"), #g("-7 / 2 == -3")],
     [Float], [#g("+. -. *. /.  <. <=. >. >=.")], gr[#g("7.0 /. 2.0 == 3.5")],
     [Any type], [#g("== !=")], gr[by value (no #kg("is"))],
     [Bool], [#g("&&") #gr[(and)] #g("||") #gr[(or)] #g("!") #gr[(not)]], [],
     [String], [#g("<>") #gr[(concatenation)]], [],
-  )
+  ))
   - Int #g("/") #sub[truncates] toward zero (Python's #c("-7 // 2") is #c("-4")), and #g("1 / 0") is #g("0").
   - #g("1 + 1.0") is a #sub[compile error]: Int and Float don't mix.
   - #sub[No truthy/falsy:] #g("&&"), #g("||"), #g("!") and #g("if") guards need a #g("Bool") (not #g("0") or #g("[]")). #g("&&") and #g("||") short-circuit and always return a #g("Bool").
 ]
 
+#sec[Higher Order Functions][
+  - An #sub[anonymous function] can be created with #g("fn"): #box(g("fn(x, y) { x + y }"))
+  - A #sub[function type] can be declared with #g("fn"): #box(g("fn(Int, Int) -> Int"))
+  // The callout is centered above the outlined type, which is centered 32 characters in.
+  #block(below: 5pt, box(width: 64 * 0.602em, align(center,
+    note(tail: bottom)[A function type for a one-\ argument function of integers])))
+  #gl(```
+  fn make_adder(n: Int) -> ⟦fn(Int) -> Int⟧ {
+    fn(k) { n + k }
+  }
+  ```)
+  Calling #g("make_adder") returns a function, which can be called to add 3 and 4: #box(g("make_adder(3)(4)"))
+]
+
 #sec[Let & Blocks][
-  #g("let") #ph("<name>") #c("=") #ph("<expr>") binds a name for the lines after it. Each #g("let") introduces a #sub[new scope] (equivalent to a new local frame), so a later #g("let x") #sub[shadows] the earlier #c("x"):
-  #two(cols: (1fr, 1.1fr), gap: 4pt)[
+  #g("let") #ph("<name>") #c("=") #ph("<expr>") binds a name for the lines after it. Each #g("let") introduces a #sub[new scope] (equivalent to a new local frame).
+
+  // Each rounded box on the left is the same scope as the matching one on the right. The
+  // square boxes mark a let's name and value.
+  #fig(192, 64, {
+    set text(size: 5.2pt)
+    let cw = 5.2 * 0.602  // width of a character
+    let code(x, y, t) = att(x, y, g(t))
+    let scope(x0, y0, x1, y1) = rect-at(x0, y0, x1, y1, radius: 2.5pt, stroke: 0.4pt + DOT)
+    let mark(x, y, from, n) = rect-at(x + from * cw - 0.6, y - 5, x + (from + n) * cw + 0.6, y + 1.7, stroke: 0.4pt + DOT)
+    // left: let
+    scope(4.5, 9.2, 59, 38.9)
+    scope(6.3, 18.5, 57.2, 37.3)
+    scope(8, 27.6, 45, 35.8)
+    code(0, 5.5, "fn sum_squares(x, y) {")
+    code(9.5, 15.5, "let x2 = x * x")
+    mark(9.5, 15.5, 4, 10)
+    code(9.5, 24.5, "let y2 = y * y")
+    mark(9.5, 24.5, 4, 10)
+    code(9.5, 33.5, "x2 + y2")
+    code(0, 45, "}")
+    // middle
+    place(top + left, curve(fill: CFILL, stroke: 0.5pt + CSTROKE, curve.move(P(66, 17)), curve.line(P(108, 17)),
+      curve.line(P(116, 25.5)), curve.line(P(108, 34)), curve.line(P(66, 34)), curve.close()))
+    ctext(66, 111, 24, text(fill: CTEXT)[is equivalent])
+    ctext(66, 111, 30.5, text(fill: CTEXT)[to])
+    // right: nested function calls
+    let X = 122
+    scope(X + 4.5, 9.2, X + 46, 54.4)
+    scope(X + 12.5, 18.5, X + 43.5, 45.2)
+    scope(X + 18, 27.6, X + 41.5, 35.8)
+    code(X, 5.5, "fn sum_squares(x, y) {")
+    code(X + 7, 15.5, "fn(x2) {")
+    mark(X + 7, 15.5, 3, 2)
+    code(X + 14.5, 24.5, "fn(y2) {")
+    mark(X + 14.5, 24.5, 3, 2)
+    code(X + 19, 33.5, "x2 + y2")
+    code(X + 14.5, 42.5, "}(y * y)")
+    mark(X + 14.5, 42.5, 2, 5)
+    code(X + 7, 51.5, "}(x * x)")
+    mark(X + 7, 51.5, 2, 5)
+    code(X, 61, "}")
+  })
+
+  #two(cols: (58pt, 1fr), gap: 5pt)[
     #py(```
     >>> x = 3
     >>> f = lambda: x
@@ -371,11 +545,18 @@ contexts:
     ```)
   ][
     #gl(```
-    let x = 3
-    let f = fn() { x }
-    let x = 4
-    echo f()  // 3
+    pub fn main() {
+      let x = 3
+      let f = fn() { x }
+      ⟦let x = 4⟧
+      echo f()  // 3
+    }
     ```)
+    // Compiler warning, level with let x = 4 (the fourth line).
+    #let y = 3.5 * 1.19 * BASE
+    #place(top + left, line(start: (11.4 * 0.602 * BASE, y), end: (66pt, y), stroke: (paint: DOT, thickness: 0.5pt, dash: (0.8pt, 0.8pt))))
+    #place(top + left, dx: 70pt, dy: y - 11pt, box(height: 22pt, align(horizon,
+      note(tail: left, size: 0.92em)[#sub[Compiler warning:]\ This variable is\ never used])))
   ]
   A #sub[block] #c("{ ... }") evaluates to its #sub[last expression]. A #g("let") inside a block isn't visible outside it. Blocks also group arithmetic (Gleam uses #c("{ }"), not #c("( )")).
   #gl(```
@@ -402,97 +583,36 @@ contexts:
       2 | 3 | 4 -> "Few"
       _ -> "Many"
     }
-    case x > 3 {
-      True -> "big"
-      False -> "not big"
-    }
     ```)
   ][
-    - #g("_") matches anything (binds nothing)
-    - a lowercase name matches anything and #sub[binds] it
+    - #g("_") matches anything
+    - a lowercase name matches anything
     - #g("if") adds a #sub[guard]: the arm is used only if its pattern matches #sub[and] the guard is #g("True")
     - #g("p1 | p2") matches either pattern
   ]
-  #sub[Multiple subjects:] #g("case x, y") is the same as matching the tuple #g("#(x, y)").
-]
-
-// ============================ FUNCTIONS ============================
-#sec[Functions & Function Types][
-  #gl(```
-  fn make_adder(n: Int) -> fn(Int) -> Int {
-    fn(k) { n + k }        // an anonymous function
-  }                          // make_adder(3)(4) → 7
-  fn combine(x: Int, y: Int, z: Int,
-             f: fn(Int, Int) -> Int) -> Int {
-    f(f(x, y), z)
-  }                // combine(2, 3, 4, fn(x, y) { x * y }) → 24
-  ```)
-  #sub[Generic functions:] a #sub[lowercase type name] (#c("a"), #c("t")) is a #sub[type variable]: a placeholder for whatever type is used in a call. The same name means the same type.
-  #gl(```
-  fn twice(f: fn(a) -> a, x: a) -> a {
-    f(f(x))
-  }
-  twice(fn(x) { x + 1 }, 10)       // 12
-  twice(fn(s) { s <> "!" }, "Hi")  // "Hi!!"
-  ```)
-  Type annotations are optional and can be inferred from uses. Define recursive helpers at the #sub[top level].
-]
-
-// ============================ RECURSION ============================
-#sec[Recursion & Evaluation by Substitution][
-  #grid(columns: (auto, 1fr), column-gutter: 8pt, row-gutter: 3pt,
+  A case expression can have #sub[multiple subjects]:
+  #block(width: 100%, {
     gl(```
-    fn sum_first(n) {
-      case n {
-        0 -> 0
-        _ -> n + sum_first(n - 1)
-      }
+    case ⟦x, y⟧ {
+      0, 0 -> "Both are zero"
+      0, _ -> "First is zero"
+      _, 0 -> "Second is zero"
+      _, _ -> "Neither are zero"
     }
-    ```),
-    [With no loops or mutation, evaluate a call by #sub[substitution]: evaluate the body with each parameter replaced by its argument.],
-    gl(size: 0.92em, ```
-    sum_first(2)
-    2 + sum_first(1)
-    2 + 1 + sum_first(0)
-    2 + 1 + 0
-    ```),
-    align(horizon, note(tail: left)[The process #sub[grows]: each #c("n +") waits for the recursive call]),
-  )
-]
-
-#sec[Tail Recursion][
-  A call is in a #sub[tail context] if its value is #sub[returned directly] with no work left: the body of a function (after any #g("let")s), or the result of a #g("case") arm that is itself in a tail context.
-
-  #g("n + sum_first(n - 1)") is #sub[not] a tail call (the #c("+") still waits). #g("fib_iter(...)") below is.
-
-  A #sub[tail-recursive] language runs tail calls in constant space, as efficiently as a #kg("while") loop. (Gleam compiled to JavaScript turns tail calls into #kg("while") loops.) #sub[Recipe:] add #sub[accumulator] parameters in a top-level helper.
-  #grid(columns: (88pt, 1fr), column-gutter: 2pt,
-    gl(```
-    fn fib(n) {
-      case n {
-        0 | 1 -> n
-        _ -> fib(n - 2)
-               + fib(n - 1)
-      }
-    }
-    ```),
-    gl(```
-    fn fib(n) { fib_iter(1, 0, n) }
-    fn fib_iter(prev, curr, k) {
-      case k {
-        0 -> curr
-        _ -> fib_iter(curr,
-               prev + curr, k - 1)
-      }
-    }
-    ```),
-  )
+    ```)
+    // Callout for the outlined subjects, to the right of the arms.
+    let y = 0.5 * 1.19 * BASE / 1pt
+    pline((11.6 * 0.602 * BASE / 1pt, y), (138, y), (138, 8), stroke: (paint: DOT, thickness: 0.5pt, dash: (0.8pt, 0.8pt)))
+    place(top + left, dx: 98pt, dy: 12pt, box(width: 80pt, align(center,
+      note(tail: top, size: 0.92em)[Patterns match\ combinations of a value\ for x and a value for y])))
+  })
 ]
 
 // ============================== LISTS ==============================
 #sec[Lists][
   Gleam lists are #sub[linked lists] (like MT2's #c("Link")): #g("[first, ..rest]") is like #c("Link(first, rest)") and #g("[]") is like #c("()"). All items have the #sub[same type].
-  - #g("[]") is empty. #g("[1, 3, ..s]") puts #c("1, 3") in front of list #c("s"), #sub[sharing memory] with #c("s"). #g("..") appears only once, only at the end, only before a list.
+  - #g("[]") is empty.
+  - #g("[1, 3, ..s]") puts #c("1, 3") in front of list #c("s").
   - #sub[No] #c(".first"), #c(".rest"), or indexing: use #sub[list patterns].
   #gl(```
   case s {
@@ -538,45 +658,79 @@ contexts:
   ```)
 ]
 
-// ======================== ALGEBRAIC DATA TYPES =====================
-#sec[Algebraic Data Types][
-  A type lists its #sub[variants]. Call a variant (a #sub[constructor]) to make a #sub[record].
-  #two(cols: (1fr, 1fr), gap: 4pt)[
-    #gl(```
-    pub type Shape {
-      Circle(name: String,
-             radius: Int)
-      Square(name: String,
-             side: Int)
-    }
-    ```)
-  ][
-    #gl(```
-    pub type Box(a) {
-      Box(label: String,
-          item: a)
-    }
-    // Box("n", 7): Box(Int)
-    ```)
-  ]
-  - #sub[Product type]: built by #sub[combining] (#c("Circle"): #c("name") #sub[and] #c("radius")).
-  - #sub[Sum type]: built by #sub[choosing] (#c("Shape"): #c("Circle") #sub[or] #c("Square")).
-  - #g("Square(\"tile\", 2)") or #g("Square(name: \"tile\", side: 2)")
-  - #g("shape.name") works because #sub[every] variant has #c("name") in the same position with the same type. For other fields, use #g("case"):
+// ============================== RESULTS =============================
+#sec[Results, Options & Dicts][
+  #sub[Value-based error handling:] instead of raising errors, a function returns a #g("Result(value, error)"): #linebreak()
+  #g("Ok(value)") for success or #g("Error(error)") for failure. Gleam programs do not run until the compiler confirms that all errors are handled.
+
+  To process a result, write:
   #gl(```
-  case shape {
-    Circle(_, r) -> 2 * r       // _ ignores one field
-    Square(..) as sq -> sq.side // .. ignores the rest
+  case some_expression_that_evaluates_to_a_result {
+    Ok(...) -> ...
+    Error(...) -> ...
   }
   ```)
-  - #g("p as name") binds the whole matched value to #c("name").
-  - #g("Box(..b, item: 8)") is a #sub[record update]: a new #c("Box") like #c("b") but with #c("item") 8. #c("b") is unchanged.
-  - The same syntax #sub[builds] and #sub[takes apart] data: #g("Box(\"n\", 7)") builds. The pattern #g("Box(_, x)") matches.
-  - Tuples: #g("#(1, \"a\")") has type #g("#(Int, String)"). #g("t.0") is #g("1").
+  #g("Nil") is a value that holds no information.
+  #gl(```
+  fn nth(s: List(a), n: Int) -> Result(a, Nil) {
+    case s, n {
+      [], _ -> Error(Nil)
+      _, _ if n < 0 -> Error(Nil)
+      [x, ..], 0 -> Ok(x)
+      [_, ..rest], _ -> nth(rest, n - 1)
+    }
+  }
+  ```)
+  #g("list.try_map(xs, f)"): #c("f") returns a #g("Result"). It returns #g("Ok") of all the values, or the #sub[first] #g("Error").
+  #gl(size: 0.97em, ```
+  // int.parse(string: String) -> Result(Int, Nil)
+  list.try_map(["1", "2", "3"], int.parse)   // Ok([1, 2, 3])
+  list.try_map(["1", "two", "3"], int.parse) // Error(Nil)
+  ```)
+  #g("Option(a)") (#g("gleam/option")): #g("Some(x)") or #g("None").#linebreak()
+  #sub[Dicts] (#g("import gleam/dict.{type Dict}")): #g("Dict")s are #sub[immutable].
+  #grid(columns: (auto, 1fr), column-gutter: 5pt, row-gutter: 1.2pt,
+    [#g("dict.new()")], [empty dict],
+    [#g("dict.insert(d, k, v)")], [a #sub[new] dict: #c("d") plus #c("k") → #c("v")],
+    [#g("dict.get(d, k)")], [#g("Ok(v)") or #g("Error(Nil)")],
+    [#g("dict.from_list(pairs)")], [dict from #g("#(k, v)") pairs],
+  )
 ]
 
-#sec[Recursive Types][
-  A type can contain itself. #g("pub type A = B") makes #c("A") another name (alias) for type #c("B").
+// ======================== ALGEBRAIC DATA TYPES =====================
+#sec[Algebraic Data Types][
+  - #sub[Product] types build new types by #sub[combining].
+  - #sub[Sum] types build new types by #sub[choosing].
+  - An #sub[algebraic data type] is a type formed using these two methods.
+  #gl(```
+  pub type Contact {
+    EmailOnly(email: String)
+    PhoneOnly(phone: Int)
+    Both(email: String, phone: Int)
+  }
+  pub type User {
+    User(name: String, contact: Contact)
+  }
+  ```)
+  - #g("User") is a #sub[product type]: it is a name #sub[and] a #g("Contact").
+  - #g("Contact") is a #sub[sum type]: it chooses between one of 3 variants.
+  A #kg("case") pattern gives local names to the fields (also "attributes") of each variant:
+  #gl(```
+  pub fn contact(user: User) -> String {
+    case user.contact {
+      EmailOnly(e) | Both(e, _) -> "mailto:" <> e
+      PhoneOnly(n) -> "tel:" <> int.to_string(n)
+    }
+  }
+  contact(User("Oski", EmailOnly("oski@berkeley.edu")))
+  // "mailto:oski@berkeley.edu"
+  ```)
+  - #g("EmailOnly(..) as c -> \"mailto:\" <> c.email") names the whole record #c("c"), so its attributes can be accessed through dot expressions. #c("..") ignores the fields.
+  - #g("user.contact.email") is #sub[not allowed] because #c("user.contact") may not have an #c("email").
+]
+
+#sec[Type Example: Nested Lists][
+  A nested list of integers is a list containing integers and nested lists of integers.
   #gl(```
   pub type NestedList(a) = List(Nested(a))
   pub type Nested(a) {
@@ -594,59 +748,38 @@ contexts:
   ```)
 ]
 
-#sec[Immutable Data: Shared Subtrees][
-  A "changed" value is a #sub[new] value that #sub[shares] its unchanged parts: #c("rest") is #sub[never copied].
-  #gl(```
-  pub type Tree(a) {
-    Tree(label: a,
-         branches: List(Tree(a)))
-  }
-  pub fn remove_leaf(tree: Tree(a)) -> Tree(a) {
-    case tree {
-      Tree(label, [Tree(_, []), ..rest]) -> Tree(label, rest)
-      Tree(label, [first, ..rest]) ->
-        Tree(label, [remove_leaf(first), ..rest])
-      Tree(_, []) -> tree
+// ============================ RECURSION ============================
+#sec[Tail Recursion][
+  A call is in a #sub[tail context] if its value is #sub[returned directly] with no work left: the body of a function (after any #g("let")s), or the result of a #g("case") arm that is itself in a tail context.
+
+  Below, the calls in #g("fib(n - 2) + fib(n - 1)") are #sub[not] tail calls (the #c("+") still waits). #g("fib_iter(...)") is.
+
+  A #sub[tail-recursive] language runs tail calls in constant space, as efficiently as a #kg("while") loop. (Gleam compiled to JavaScript turns tail calls into #kg("while") loops.) #sub[Recipe:] add #sub[accumulator] parameters in a top-level helper.
+  #grid(columns: (84pt, 1fr), column-gutter: 2pt,
+    gl(```
+    fn fib(n) {
+      case n {
+        0 | 1 -> n
+        _ -> fib(n - 2)
+               + fib(n - 1)
+      }
     }
-  }
-  ```)
+    ```),
+    gl(```
+    fn fib(n) { fib_iter(1, 0, n) }
+    fn fib_iter(prev, curr, k) {
+      case k {
+        0 -> curr
+        _ -> fib_iter(curr,
+               prev + curr, k - 1)
+      }
+    }
+    ```),
+  )
 ]
 
-// ============================== RESULTS =============================
-#sec[Results, Options & Dicts][
-  #sub[Value-based error handling:] instead of raising errors, a function returns a #g("Result(value, error)"): #linebreak()
-  #g("Ok(value)") for success or #g("Error(error)") for failure. The compiler requires both to be handled. #linebreak()
-  #g("Nil") is a value that holds no information.
-  #gl(```
-  fn nth(s: List(a), n: Int) -> Result(a, Nil) {
-    case s, n {
-      [], _ -> Error(Nil)
-      _, _ if n < 0 -> Error(Nil)
-      [x, ..], 0 -> Ok(x)
-      [_, ..rest], _ -> nth(rest, n - 1)
-    }
-  }
-  ```)
-  #g("list.try_map(xs, f)"): #c("f") returns a #g("Result"). It returns #g("Ok") of all the values, or the #sub[first] #g("Error").
-  #gl(```
-  // int.parse(string: String) -> Result(Int, Nil)
-  list.try_map(["1", "2", "3"], int.parse)   // Ok([1, 2, 3])
-  list.try_map(["1", "two", "3"], int.parse) // Error(Nil)
-  ```)
-  #g("Option(a)") (#g("gleam/option")): #g("Some(x)") or #g("None").#linebreak()
-  #sub[Dicts] (#g("import gleam/dict.{type Dict}")): #g("Dict")s are #sub[immutable].
-  #grid(columns: (auto, 1fr), column-gutter: 5pt, row-gutter: 1.2pt,
-    [#g("dict.new()")], [empty dict],
-    [#g("dict.insert(d, k, v)")], [a #sub[new] dict: #c("d") plus #c("k") → #c("v")],
-    [#g("dict.get(d, k)")], [#g("Ok(v)") or #g("Error(Nil)")],
-    [#g("dict.from_list(pairs)")], [dict from #g("#(k, v)") pairs],
-  )
-  #g("result.try(r, f)") (#g("gleam/result")): calls #c("f") on #c("v") if #c("r") is #g("Ok(v)"), otherwise returns the #g("Error"). #g("use v <- result.try(r)") runs the #sub[rest of the block] as #c("f"):
-  #gl(```
-  use n <- result.try(int.parse(s))  // stops at an Error
-  Ok(n * 2)
-  ```)
-  #sub[External functions:] Gleam compiles to JavaScript, which allows mutation. #g("@external(javascript, ...)") calls a JavaScript function, so a #sub[mutable] Gleam object is possible (e.g., a #g("Cache") for memoization).
+#sec[External Functions][
+  Gleam compiles to JavaScript, which allows mutation. #g("@external(javascript, ...)") calls a JavaScript function, so a #sub[mutable] Gleam object is possible (e.g., a #g("Cache") for memoization).
 
 ]
 
@@ -665,14 +798,6 @@ contexts:
   ]
 ]
 
-#sec[Tracing Evaluation][
-  To see what happens during evaluation, a trace can:
-  - print each expression #sub[as its evaluation begins] (#g("eval ...")),
-  - print each function being #sub[applied] and its arguments (#g("apply ...")),
-  - print again each time a function #sub[returns] a value.
-  Evaluation order is the same as for Python call expressions (MT1): the operator, then the operands left to right, then apply. #g("2 * x") is a call of the built-in #g("*"). A #g("case") evaluates its subject and then only the matching arm's body: #sub[patterns are not evaluated].
-]
-
 // ======================= BROWSERS & APPLICATIONS ====================
 #sec[Browsers & Web Applications][
   A #sub[web browser] is an #sub[interpreter] for three languages:
@@ -687,15 +812,7 @@ contexts:
   - #g("update(model, msg)"): returns an updated model (plus any #sub[effects], which can send more messages). Then the framework calls #g("view") and #sub[edits the DOM efficiently].
 ]
 
-#sec[Applications: Software Design][
-  - #sub[Decomposition:] split a program into parts that can be #sub[tested separately]. Each part has types for its data and functions for its behavior.
-  - #sub[Encapsulation:] each part hides its implementation behind a set of functions, limiting what other parts assume.
-  - #sub[Single source of truth:] store each aspect of the state in #sub[one place]. Store what happened, not what follows from it (caching can come later).
-  - #sub[Avoid invalid data:] types should only represent #sub[valid states]. Create and update data through a few functions.
-]
-
 // ========================= ANIMATOR EVALUATOR ======================
-#colbreak()
 #sec(key: true)[Animator Project: the Evaluator][
   An interpreter for a subset of Gleam, written in Gleam (so it runs in the browser and can limit steps and recursion depth).
   #align(center)[source #sym.arrow.r #sub[parse] #sym.arrow.r #g("Expr") (a syntax tree) #sym.arrow.r #sub[eval] #sym.arrow.r #g("Value")]
@@ -703,28 +820,29 @@ contexts:
   - A name like #g("list.length") is #sub[one] #g("Var"), not a field access.
 ]
 
-#sec[Expressions: Expr][
-  The #sub[abstract syntax tree] for an expression is an #g("Expr"). Comments show example Gleam.
-  #gl(```
-  pub type Expr {
-    Var(String)           // x
-    LiteralBool(Bool)     // True
-    LiteralInt(Int)       // 61
-    LiteralList(          // [1, 2] or [1, 2, ..s]
-      elems: List(Expr), rest: Option(Expr))
-    Call(                 // f(5)
-      fn_expr: Expr, operands: List(Expr))
-    Lambda(               // fn(x) { x > 5 }
-      params: List(String), body: Expr)
-    Case(                 // case x { 0 -> False _ -> True }
-      subject: Expr, arms: List(Arm))
-    Let(                  // let x = 5
-      name: String, value: Expr, body: Expr)
-    FieldAccess(          // point.x
-      record: Expr, field: String)
-  }
-  ```)
-  #text(size: 0.95em, table(columns: (auto, 1fr), inset: (x: 2pt, y: 1.2pt), fill: (x, y) => if y == 0 { HEAD },
+#sec[Expressions][
+  The #sub[abstract syntax tree] for some expression in a program is represented by an #sub(g("Expr")) value.
+
+  A simple but useful subset of Gleam:
+  #typefig("Example expressions:", "Expr", (
+    ("x", "Var(String)"),
+    ("True", "LiteralBool(Bool)"),
+    ("61", "LiteralInt(Int)"),
+    ("[1, 2] or [1, 2, ..s]", "LiteralList(elems: List(Expr),"),
+    ("", "            rest: Option(Expr))"),
+    ("f(5)", "Call(fn_expr: Expr, operands: List(Expr))"),
+    ("fn (x) {x > 5}", "Lambda(params: List(String), body: Expr)"),
+    ("case x {⟦0 -> False⟧", "Case(subject: Expr, arms: List(Arm))"),
+    ("⟦_ -> True⟧}", ""),
+    ("let x = 5", "Let(name: String, value: Expr, ⟦body: Expr⟧)"),
+    ("point.x", "FieldAccess(record: Expr, field: String)"),
+  ), height: 14.1, pitch: 1.52em, size: 0.85em, (put, join) => {
+    join((10.6, 9.4), (8.2, 9.4), (8.2, 11.75))
+    put(0.4, 12.15, note(tail: top, size: 0.95em)[An "arm" of a\ case expression])
+    join((66.3, 10.4), (67.4, 10.4), (67.4, 13.16), (66.4, 13.16))
+    put(41.2, 12.15, note(tail: right, size: 0.95em)[The expression on the\ line after the #sub[let] line])
+  })
+  #text(size: 0.95em, table(columns: (auto, 1fr), inset: (x: 2pt, y: 0.6pt), fill: (x, y) => if y == 0 { HEAD },
     [*Gleam*], [*Expr*],
     g("x"), g("Var(\"x\")"),
     g("f(5)"), g("Call(Var(\"f\"), [LiteralInt(5)])"),
@@ -732,22 +850,34 @@ contexts:
     g("[1, ..s]"), g("LiteralList([LiteralInt(1)], Some(Var(\"s\")))"),
     [#g("let y = 3") \ #g("y")], g("Let(\"y\", LiteralInt(3), Var(\"y\"))"),
   ))
-  - A #g("Let")'s #c("body") is the expression on the line #sub[after] the #g("let").
-  - Each #g("Arm") is one #sub[arm] of a #g("case") (e.g., #g("0 -> False")).
+  #block(below: 1pt, text(size: 0.9em, h(22 * 0.602em) + g("pub type Arm = #(Pattern, Expr)")))
+  #typefig("Example patterns:", "Pattern", (
+    ("True", "PBool(Bool)"),
+    ("0", "PInt(Int)"),
+    ("_", "PWildcard"),
+    ("x", "PVar(String)"),
+    ("[a, ..rest]", "PList(elems: List(Pattern),"),
+    ("", "      rest: Option(String))"),
+  ))
+  Patterns are #sub[matched], never evaluated.
 ]
 
-#sec[Values: Value & Callable][
+#sec[Values][
   Evaluating an expression in an environment produces a #g("Value") (or an #g("EvalError")).
-  #gl(```
-  pub type Value {
-    VBool(Bool)           // True
-    VInt(Int)             // 61
-    VList(List(Value))    // [1, 2]
-    VData(                // Point(1, 2)
-      tag: String, fields: List(Value))
-    VFunc(Callable)       // fn(x) { x > 5 }
-  }
-  ```)
+  #typefig("Example values:", "Value", (
+    ("True", "VBool(Bool)"),
+    ("61", "VInt(Int)"),
+    ("[1, 2]", "VList(List(Value))"),
+    ("Position(5, 10)", "VData(tag: String, fields: List(Value))"),
+    ("fn (x) {x > 5}", "VFunc(Callable)"),
+  ))
+  #text(size: 0.95em, table(columns: (auto, 1fr), inset: (x: 2pt, y: 0.6pt), fill: (x, y) => if y == 0 { HEAD },
+    [*Gleam*], [*Value*],
+    g("[1, 2]"), g("VList([VInt(1), VInt(2)])"),
+    g("[1 + 1]"), g("VList([VInt(2)])"),
+    g("[1, ..[2, 3]]"), g("VList([VInt(1), VInt(2), VInt(3)])"),
+    g("Point(5, 10)"), g("VData(\"Point\", [VInt(5), VInt(10)])"),
+  ))
   #gl(```
   pub type Callable {
     Builtin(name: String, num_args: Int,
@@ -756,15 +886,13 @@ contexts:
       body: Expr, env: Env)
   }
   ```)
-  - A record is a #g("VData"): #c("tag") is its type's name and #c("fields") are its values #sub[in order], so #g("Point(1, 2)") evaluates to #g("VData(\"Point\", [VInt(1), VInt(2)])").
+  - A record is a #g("VData"): #c("tag") is its constructor's name and #c("fields") are its values #sub[in order].
   - A #g("Builtin") calls some existing Gleam function (#c("run")). A #g("UserFn") has a #c("body") #g("Expr") that is evaluated, and the #c("env") in which it was #sub[defined].
 ]
 
 #sec[Environments: Env, Bindings, GlobalFrame][
   #gl(```
   pub type Bindings = Dict(String, Value)
-  /// The global frame is mutable, so it can contain cycles:
-  /// each top-level function's env is the global frame.
   pub type GlobalFrame = MutableDict(String, Value)
   pub type Env {
     Local(bindings: Bindings, parent: Env)
@@ -777,35 +905,51 @@ contexts:
 ]
 
 #sec[eval & apply][
-  #gl(```
-  fn eval(expr: Expr, env: Env) -> Result(Value, EvalError)
-  fn apply(f: Value, args: List(Value))
-      -> Result(Value, EvalError)
-  ```)
-  - #sub[Var:] look up the name.
-  - #sub[Literal:] make a #g("Value") (list: eval & combine #c("elems"), #c("rest")).
-  - #sub[Lambda:] make a #g("UserFn(\"lambda\", ...)") with the #sub[current env].
-  - #sub[Call:] evaluate the #c("fn_expr") & #c("operands"), then call #g("apply").
-  - #sub[Case:] evaluate the subject, then match its value to an arm.
-  - #sub[Let:] eval the value, bind it to the name, eval the body.
-  - #sub[FieldAccess:] evaluate the record, make sure it's a #g("VData"), get the field.
-  - #sub[apply a Builtin:] call #c("run") on the args.
-  - #sub[apply a UserFn:] make a #g("Local") frame, #g("eval") the body in it.
-]
+  // Comments are placed at (column, row), counting characters and lines of the code from 0.
+  #{
+    set text(size: 0.81em)
+    show regex("\b(Expr|Value)\b"): set text(weight: "bold")
+    let com(col, row, body) = place(top + left, dx: col * 0.602em, dy: row * 1.19em, text(fill: CTEXT, body))
+    let fun(name) = underline(sub(name))
+    block(width: 100%, {
+      com(34, 5)[\// Evaluate & combine the\ \// #sub[elems] and #sub[rest]]
+      com(34, 7)[\// Evaluate the #sub[fn_expr] &\ \// #sub[operands], then call #fun[apply]]
+      com(34, 9)[\// Construct a UserFn("lambda", \.\.\.)]
+      com(34, 10)[\// Evaluate #sub[s], then match its\ \// value to one of the #sub[arms]]
+      com(34, 12)[\// Evaluate #sub[v], bind its value to #sub[x],\ \// and then evaluate #sub[body]]
+      com(34, 14)[\// Evaluate #sub[record], make sure it's\ \// a #sub[VData], and get a #sub[field]]
+      com(6, 21)[\// Call #sub[run] (a Gleam function) on #sub[args]]
+      com(6, 23)[\// Make a Local frame e, then #fun[eval]\(body, e)]
+      gl(```
+      fn eval(expr: Expr, env: Env) -> Result(Value, EvalError) {
+        case expr {
+          Var(name) -> lookup(env, name)
+          LiteralBool(b) -> Ok(VBool(b))
+          LiteralInt(n) -> Ok(VInt(n))
+          LiteralList(elems, rest) ->
 
-#sec(last: true)[Patterns & Case Arms][
-  #gl(```
-  pub type Arm = #(Pattern, Expr)
-  pub type Pattern {
-    PBool(Bool)           // True
-    PInt(Int)             // 0
-    PWildcard             // _
-    PVar(String)          // x
-    PList(                // [a, ..rest]
-      elems: List(Pattern), rest: Option(String))
+          Call(fn_expr, operands) ->
+
+          Lambda(params, body) ->
+          Case(s, arms) ->
+
+          Let(x, v, body) ->
+
+          FieldAccess(record, field) ->
+
+        }
+      }
+      pub fn apply(f: Value, args: List(Value)) -> Result(Value, EvalError) {
+        case f {
+          VFunc(Builtin(name, num_args, run)) ->
+
+          VFunc(UserFn(name, params, body, parent)) ->
+
+        }
+      }
+      ```)
+    })
   }
-  ```)
-  Patterns are #sub[matched], never evaluated.
 ]
 
 
@@ -813,17 +957,16 @@ contexts:
 // #####################################################################
 //                            PART 2 — SQL
 // #####################################################################
-#colbreak()
 
 // ============================== TABLES =============================
 #sec[#box(fill: CFILL, outset: (x: 1.5pt, y: 1.2pt), radius: 1.5pt)[SQL] #h(3pt) Tables & Databases][
-  #align(center, fig(192, 45, {
+  #align(center, fig(192, 50, {
     let w = (36, 38, 50)
     dtable(2, 9, w, ("Latitude", "Longitude", "Name"),
-      (("38", "122", "Berkeley"), ("42", "71", "Cambridge"), ("45", "93", "Minneapolis")), rh: 8, sz: 4.8)
+      (("38", "122", "Berkeley"), ("42", "71", "Cambridge"), ("45", "93", "Minneapolis")), rh: 9.2, sz: 6)
     let dot = (paint: DOT, thickness: 0.5pt, dash: (0.8pt, 0.8pt))
-    rect-at(0.5, 24.5, 127.5, 33.5, stroke: dot, radius: 2pt)
-    rect-at(76, 7.5, 127, 42.5, stroke: (paint: rgb("#c9a227"), thickness: 0.5pt, dash: (0.8pt, 0.8pt)), radius: 2pt)
+    rect-at(0.5, 26.9, 127.5, 37.1, stroke: dot, radius: 2pt)
+    rect-at(76, 7.5, 127, 47.3, stroke: (paint: rgb("#c9a227"), thickness: 0.5pt, dash: (0.8pt, 0.8pt)), radius: 2pt)
     att(2, 5, [A #sub[table] has columns and rows])
     place(top + left, dx: 135pt, dy: 0pt, box(width: 56pt, note(tail: left)[A #sub[column] has a name and a type]))
     place(top + left, dx: 135pt, dy: 21pt, box(width: 56pt, note(tail: left)[A #sub[row] has a value for each column]))
@@ -834,63 +977,58 @@ contexts:
 ]
 
 // ============================== SELECT =============================
-#sec[Structure of a Query][
-  #grid(columns: (1.15fr, 1fr), column-gutter: 4pt,
-    sq(```
-    SELECT [columns]          -- 5
-      FROM [table]            -- 1
-      JOIN [table] ON [cond]
-      WHERE [condition]       -- 2
-      GROUP BY [columns]      -- 3
-      HAVING [condition]      -- 4
-      ORDER BY [columns]      -- 6
-      LIMIT [number];         -- 7
-    ```) + v(3pt) + [#s("SELECT *") selects every column.],
-    [
-      Only #s("SELECT") is required. Clauses must appear #sub[in this order]. The numbers show the order they're #sub[evaluated]. Every statement ends with #c(";").
-      #v(2pt)
-      #note[#s("SELECT") picks the #sub[columns]. #s("WHERE") picks the #sub[rows].]
-    ],
+#sec[SELECT & JOIN][
+  // The dotted outline and its tail show that [columns] can be any list of expressions.
+  #block(width: 100%, below: 3pt, {
+    set text(size: 0.88em)
+    let x(col) = col * 0.602 * 0.88 * BASE / 1pt
+    sq("       ⟦[expression] AS [name], [expression] AS [name], ...⟧")
+    sq("SELECT [columns] FROM [table] WHERE [condition] ORDER BY [order];")
+    pline((x(10.5), 6.3), (x(11.5), 8.5), (x(12.5), 6.3), stroke: 0.5pt + DOT)
+  })
+  Tables #text(weight: "bold", fill: JA)[A] & #text(weight: "bold", fill: JB)[B] are #emph[joined] by #sub(s("JOIN")) (or a comma) to form a new table that pairs every combination of #text(fill: JA)[an #sub[A] row] & #text(fill: JB)[a #sub[B] row]. #s("ON") keeps only pairs where #s("[condition]") is true.
+
+  A join often has some conditions for matching up the rows of two (or more) tables.
+  #grid(columns: (auto, auto), column-gutter: 5pt,
+    [#sub[titles] #rtab(size: 1.05em, ("tconst", "title", "year"), ("tt583", "Mary Poppins", "1964"), ("tt142", "KPop Demon Hunters", "2025"), ("tt581", "Goldfinger", "1964"))],
+    [#sub[ratings] #rtab(size: 1.05em, ("tconst", "averageRating"), ("tt583", "7.8"), ("tt142", "7.6"))],
   )
   #sq(```
-  SELECT [expression] AS [name], [expression] AS [name], ...;
+  SELECT * FROM titles JOIN ratings
+    ON titles.tconst = ratings.tconst;
   ```)
+  #rtab(size: 1.05em, ("tconst", "title", "year", "tconst", "averageRating"),
+    ("tt583", "Mary Poppins", "1964", "tt583", "7.8"),
+    ("tt142", "KPop Demon Hunters", "2025", "tt142", "7.6"))
 ]
-
-#sec[Creating Tables][
-  #s("SELECT") without #s("FROM") makes a #sub[one-row] table.
+// The rest of SELECT & JOIN is a separate block so that it can start the next column.
+#sec(rule: false)[][
+  #sub[Explicit join syntax:] Use #s("FROM [table] JOIN [table] ON [condition]")
   #sq(```
-  [select] UNION [select]           -- same # of columns
-  CREATE TABLE [name] AS [select];  -- name the result
+    SELECT title, averageRating FROM titles JOIN ratings
+      ON titles.tconst=ratings.tconst LIMIT 3;
   ```)
-  #grid(columns: (auto, 1fr), column-gutter: 8pt)[
-    #sq(```
-    CREATE TABLE dogs AS
-      SELECT "abe" AS name, 7 AS age UNION
-      SELECT "fox"        , 2        UNION
-      SELECT "eve"        , 2        UNION
-      SELECT "ace"        , 10;
-    ```)
-][
-    #rtab(size: 0.8em, inset-y: 0.6pt, ("name", "age"), ("abe", "7"), ("ace", "10"), ("eve", "2"), ("fox", "2"))
-  ]
-  #s("UNION") combines both. Column names come from the #sub[first] #s("SELECT").
+  #sub[Implicit join syntax:] Use a comma (or just #s("JOIN")) and put all conditions in the #s("WHERE") clause
+  #sq(```
+    SELECT title, averageRating FROM titles, ratings
+      WHERE titles.tconst=ratings.tconst LIMIT 3;
+  ```)
+  Leaving out the #s("ON") or #s("WHERE") clause is allowed and creates all pairs of rows.
+
+  A table can be joined by itself to compare one row to another row. Aliases are required.
+
+  E.g., create a table of remakes: two movies that have the same title
+  #sq(```
+    SELECT old.title, old.year AS first, new.year AS second
+      FROM titles AS old JOIN titles AS new
+        ON old.title=new.title AND old.year < new.year;
+  ```)
 ]
 
-#sec[Expressions, Sorting & Limiting][
-  - #s("SELECT age * 7 AS dog_years") names a column. The name can be used in #s("WHERE"), #s("ORDER BY"), #s("HAVING").
-  - Operators: #s("+ - * / %") #s("= (==) != (<>) < <= > >=") #s("AND OR NOT") #s("||")
-  - #sub[Integer division truncates]: #s("7 / 2") is #c("3"), but #s("7.0 / 2") is #c("3.5").
-  - Strings use #c("'") or #c("\""). #sub[Unquoted names are columns.]
-  - #s("ORDER BY age") increasing (#s("ASC"), the default). #s("ORDER BY age DESC") decreasing. #s("ORDER BY a, b") breaks ties in #c("a") using #c("b").
-  - #s("SELECT DISTINCT [columns]") removes duplicate rows.
+#sec[Arithmetic, ORDER BY, and LIMIT][
+  - Operators: #s("+ - * / %") #s("= (==) != (<>) < <= > >=") #box[#s("AND OR NOT") #s("||")]
+  - #sub[Integer division truncates]: #s("7 / 2") is #c("3"), but #box[#s("7.0 / 2") is #c("3.5").]
   - #s("LIMIT n") keeps the first #c("n") rows (usually with #s("ORDER BY")).
-  #sq(```
-  sqlite> SELECT name, age * 7 AS dog_years FROM dogs
-     ...>   WHERE age < 5 ORDER BY name DESC;
-  fox|14
-  eve|14
-  ```)
   #sq(```
   -- a new table with the 5 oldest movie titles and years
   CREATE TABLE oldest AS
@@ -898,195 +1036,71 @@ contexts:
   -- runtime in hours of the 20 longest movies
   SELECT title, runtime / 60.0 FROM titles
     ORDER BY runtime DESC LIMIT 20;
-  -- ages of living people with known birth years
-  SELECT name, 2026 - birth FROM names
-    WHERE death = '\N' AND birth != '\N';
   ```)
 ]
 
 #sec[Strings][
-  #sq(```
+  #sq(size: 0.97em, ```
   sqlite> SELECT "hello," || " world";
   hello, world
   sqlite> SELECT title FROM titles WHERE title LIKE "%dog%";
   Reservoir Dogs
   Isle of Dogs
   ```)
-  #s("[expression] LIKE [pattern]") (#sub[case-insensitive]): #c("%") matches any number of characters, #c("_") exactly one.
-  #sq(```
-  sqlite> CREATE TABLE phrase AS SELECT "hello, world" AS s;
-  sqlite> SELECT substr(s, 4, 2) ||
-     ...>   substr(s, instr(s, " ") + 1, 1) FROM phrase;
-  low
-  ```)
-  #text(fill: GREY)[#s("substr(s, start, len)") counts from #sub[1]. #s("instr(s, t)") finds #c("t").]
-]
-
-// =============================== JOINS =============================
-#sec[Joining Tables][
-  #sq(```
-  SELECT [columns] FROM [table] JOIN [table] ON [condition];
-  ```)
-  #s("JOIN") pairs every row of one table with every row of the other. #s("ON") keeps only pairs where #s("[condition]") is true.
-  #grid(columns: (1.5fr, 1fr), column-gutter: 4pt,
-    [#sub[titles] #rtab(size: 0.8em, ("tconst", "title", "year"), ("tt583", "Mary Poppins", "1964"), ("tt142", "KPop Demon Hunters", "2025"), ("tt581", "Goldfinger", "1964"))],
-    [#sub[ratings] #rtab(size: 0.8em, ("tconst", "avgRating"), ("tt583", "7.8"), ("tt142", "7.6"))],
-  )
-  #sq(```
-  SELECT * FROM titles JOIN ratings
-    ON titles.tconst = ratings.tconst;
-  ```)
-  #rtab(size: 0.8em, ("tconst", "title", "year", "tconst", "avgRating"),
-    ("tt583", "Mary Poppins", "1964", "tt583", "7.8"),
-    ("tt142", "KPop Demon Hunters", "2025", "tt142", "7.6"))
-  With no #s("ON"), it would give all 3 × 2 = 6 pairs (a #sub[cross join]).
-  - Use #s("table.column") when a column name is in 2+ tables. Otherwise, the table name is optional.
-  - Add another #s("JOIN ... ON") for each additional table. 
-  - Combine several conditions into one with #s("AND") and #s("OR").
-  #sq(```
-  SELECT title, name  -- Bond films and Bond actors
-    FROM titles JOIN principals
-                  ON titles.tconst = principals.tconst
-                JOIN names
-                  ON principals.nconst = names.nconst
-    WHERE character = "James Bond";
-  ```)
-  #grid(columns: (auto, auto, auto), column-gutter: 4pt,
-    [#sub[principals] #rtab(size: 0.74em, inset-y: 0.9pt, ("tconst", "nconst", "character"), ("tt581", "nm125", "James Bond"), ("tt583", "nm267", "Mary Poppins"))],
-    [#sub[names] #rtab(size: 0.74em, inset-y: 0.9pt, ("nconst", "name"), ("nm125", "Sean Connery"), ("nm267", "Julie Andrews"))],
-    [#sub[result] #rtab(size: 0.74em, inset-y: 0.9pt, ("title", "name"), ("Goldfinger", "Sean Connery"))],
-  )
-  #note[#s("FROM a, b WHERE c") means the same as #s("FROM a JOIN b ON c")]
-]
-
-#sec[Self-Joins][
-  To compare one row to another row of the same table, give each copy a name with #s("AS"): #s("FROM [table] AS [name] JOIN [table] AS [name] ON [condition]").
-  #sq(```
-  -- remakes: two movies with the same title
-  SELECT old.title, old.year AS first, new.year AS second
-    FROM titles AS old JOIN titles AS new
-      ON old.title = new.title AND old.year < new.year;
-  ```)
-  #rtab(size: 0.85em, ("title", "first", "second"), ("How to Train Your Dragon", "2010", "2025"), ("The Girl with the Dragon Tattoo", "2009", "2011"))
-  #sq(```
-  SELECT p.name, c.name   -- p is older than c
-    FROM dogs AS p JOIN dogs AS c ON p.age > c.age;
-  ```)
+  #s("[expression] LIKE [pattern]") (#sub[case-insensitive]): #c("%") matches any number of characters.
 ]
 
 // ============================ AGGREGATION ===========================
-#sec[Aggregate Functions][
-  An #sub[aggregate function] combines many rows into one value: #s("COUNT(*)") (number of rows), #s("SUM(x)"), #s("AVG(x)"), #s("MAX(x)"), #s("MIN(x)").
-  - Without #s("GROUP BY"), an aggregate combines #sub[all rows into one]. #s("AVG") gives a decimal even for integer columns.
-  #grid(columns: (auto, 1fr), column-gutter: 8pt)[
-    #sq(```
-    SELECT MAX(age), COUNT(*) FROM dogs;
-    ```)
-  ][
-    #rtab(size: 0.85em, ("MAX(age)", "COUNT(*)"), ("10", "4"))
-  ]
-  - #s("COUNT(col)") counts rows where #c("col") is #sub[not] #s("NULL") (same as #s("COUNT(*)") if #c("col") has no #s("NULL")s). It does #sub[not] count unique values: #s("COUNT(DISTINCT col)") does.
-  - With 2+ args, #s("MAX") and #s("MIN") #sub[aren't] aggregates: #s("MAX(3, 8)") is 8 for each row, like Python's #kg("max").
-  - #sub[Bare columns:] selected but not aggregated or grouped. With exactly one #s("MAX(x)") or #s("MIN(x)"), SQLite takes them from the max/min row (per group).
-  #sq(```
-  SELECT name, MAX(age) FROM dogs;  -- ace|10 (oldest dog)
-  ```)
-]
-
 #sec[Groups: GROUP BY & HAVING][
-  #s("GROUP BY [expression] HAVING [condition]"): one output row per #sub[distinct value]. Aggregates combine each group's rows.
+  Rows in a table can be grouped, and aggregation is performed on each group
+  #sq("SELECT [columns] FROM [table]")
+  #v(-1.5pt)
+  #sq("  ⟦GROUP BY [expression]⟧ ⟦pur:HAVING [expression]⟧;")
+  #v(1.5pt)
+  #grid(columns: (auto, auto), column-gutter: 4pt,
+    note(tail: top, size: 0.92em)[One output row for each \ unique value of #sub[expression]],
+    note(tail: top, size: 0.92em)[Only keep groups for \ which #sub[expression] is true])
+  An #sub[aggregate function] in the #s("[columns]") clause computes a value from a group of rows (or all rows, if there are no groups):
+  - #s("COUNT(*)"): number of rows in a group
+  - #s("MAX([expression])"): largest value of #s("[expression]") for any row in a group (also #fn("MIN"), #fn("SUM"), & #fn("AVG"))
+  - #fn("AVG") gives a decimal even for integer columns.
   #sq(```
-  SELECT weight/legs, COUNT(*) FROM animals
-    GROUP BY weight/legs HAVING COUNT(*) > 1;
+  SELECT category, COUNT(*) AS total
+    FROM principals GROUP BY category;
   ```)
-  #align(center, fig(192, 64, {
-    let BL = rgb("#3a7bbf"); let GN = rgb("#2e8b2e"); let RD = rgb("#b0302a"); let PU = rgb("#6b3fa0")
-    let rows = (("dog", "4", "20"), ("cat", "4", "10"), ("ferret", "4", "10"),
-                ("parrot", "2", "6"), ("penguin", "2", "10"), ("t-rex", "2", "12000"))
-    let cols = (BL, GN, GN, RD, BL, PU)
-    let labs = ("5", "2", "2", "3", "5", "6000")
-    dtable(114, 5, (28, 20, 28), ("kind", "legs", "weight"), rows, rh: 8, sz: 4.6)
-    for (i, l) in labs.enumerate() {
-      let y = 5 + 8 * (i + 2) - 2.4
-      rtext(112, y, text(font: SANS, size: 4.6pt, weight: "bold", fill: cols.at(i))[weight/legs=#l])
+  #sub[principals]
+  #align(center, fig(192, 53, {
+    dtable(0, 0.5, (37, 31, 37), ("nconst", "category", "character"),
+      (("nm0701012", "actor", "The Woman"), ("nm0001067", "actor", "The Child"), ("nm0375609", "actor", "Maria"),
+       ("nm0000122", "director", "\\N"), ("nm0003638", "director", "\\N")), rh: 8.6, sz: 6, colors: (JA, JA, JA, JB, JB))
+    dtable(142.5, 14, (31, 18), ("category", "total"), (("actor", "3"), ("director", "2")), rh: 8.6, sz: 6, colors: (JA, JB))
+    // A bracket beside each group's rows (from y0 to y1), with an arrow to its output row.
+    for (y0, y1, ty, color) in ((10, 34, 26.9, JA), (36, 51.2, 35.5, JB)) {
+      pline((107, y0), (109.5, y0), (109.5, y1), (107, y1), stroke: 0.6pt + color)
+      arrow((109.5, (y0 + y1) / 2), (141, ty), color: color, width: 0.6, dash: (1.2pt, 1.2pt))
     }
-    dtable(0, 16, (30, 22), ("weight/legs", "COUNT(*)"), (("2", "2"), ("5", "2")), rh: 9, sz: 4.6)
-    let d = (1.2pt, 1.2pt)
-    // arrows from the left edge of each label (row i's center is y = 17 + 8i)
-    // to the output row for its group: 2 -> y 29.5, 5 -> y 38.5
-    for (i, ty) in ((0, 38.5), (4, 38.5)) { arrow((80, 17 + 8 * i), (53, ty), color: BL, width: 0.6, dash: d) }
-    for (i, ty) in ((1, 29.5), (2, 29.5)) { arrow((80, 17 + 8 * i), (53, ty), color: GN, width: 0.6, dash: d) }
-    att(0, 54, text(font: SANS, size: 4.4pt, fill: RD)[3 and 6000: only one row each,])
-    att(0, 60, text(font: SANS, size: 4.4pt, fill: RD)[so HAVING removes those groups])
   }))
-  #box(width: 100%, fill: CFILL, stroke: 0.5pt + CSTROKE, inset: 3pt, radius: 2.5pt)[
-    #s("WHERE") filters #sub[rows] #sub[before] grouping and #sub[can't] use aggregates. #s("HAVING") filters #sub[groups] #sub[after] grouping and #sub[can].
-  ]
   #sq(```
-  SELECT age, COUNT(*) FROM dogs
-    WHERE name != "abe"     -- drop rows
-    GROUP BY age
-    HAVING COUNT(*) > 1;    -- drop groups      → 2|2
-  ```)
-  #sub[Writing a query:] (1) input rows? #s("FROM") / #s("JOIN") / #s("WHERE") (2) output rows? #s("GROUP BY") / #s("HAVING") (3) row contents? #s("SELECT")
-]
-
-#sec[Grouping Example][
-  #sub[Sp23 Final:] #c("finals") has a row per hall each course uses. #c("sizes") has one row per room. Total seats per course with 2+ rooms:
-  #grid(columns: (auto, auto, auto), column-gutter: 8pt,
-    [#sub[finals] #rtab(size: 0.85em, ("hall", "course"), ("RSF", "61A"), ("Wheeler", "61A"), ("RSF", "61B"))],
-    [#sub[sizes] #rtab(size: 0.85em, ("room", "seats"), ("RSF", "900"), ("Wheeler", "700"), ("310 Soda", "40"))],
-    [#sub[result] #rtab(size: 0.85em, ("course", "seats"), ("61A", "1600"))],
-  )
-  #sq(```
-  SELECT course, SUM(seats) AS seats
-    FROM finals JOIN sizes ON hall = room
-    GROUP BY course HAVING COUNT(*) > 1;
-  ```)
-  - #s("FROM finals JOIN sizes ON hall = room") gives rows #box[(61A, RSF, 900)], #box[(61A, Wheeler, 700)], #box[(61B, RSF, 900)]. #box[310 Soda matches no hall.]
-  - #s("GROUP BY course"): groups 61A (2 rows) and 61B (1 row).
-  - #s("HAVING COUNT(*) > 1") drops the 61B group.
-  - #s("SUM(seats)") for 61A: 900 + 700 = 1600.
-]
-
-// ============================ MODIFYING ============================
-#sec[Modifying Tables][
-  #sq(```
-  CREATE TABLE [name] ([column], [column], ...);
-  DROP TABLE [name];        -- or DROP TABLE IF EXISTS [name];
-  INSERT INTO [table] VALUES ([value], [value], ...), ...;
-  UPDATE [table] SET [column] = [expression] WHERE [condition];
-  DELETE FROM [table] WHERE [condition];
-  ```)
-  #s("UNIQUE") after a column: no repeated values. #s("UPDATE")/#s("DELETE") with no #s("WHERE") change #sub[every] row.
-  #line(length: 100%, stroke: (paint: GREY, thickness: 0.3pt, dash: (1pt, 1pt)))
-  #sq(```
-  DROP TABLE IF EXISTS users;
-  CREATE TABLE users (id UNIQUE, first, last, email, role);
-  INSERT INTO users VALUES
-    (0, "Kay", "Ousterhout", "kayo@berkeley.edu", "Instructor");
-  UPDATE users SET role = "TA" WHERE id = 3;
-  DELETE FROM users WHERE role = "Student";
+  -- actors who played more than 15 characters
+  SELECT nconst, COUNT(*) FROM principals
+    WHERE category = "actor"    -- drop rows
+    GROUP BY nconst
+    HAVING COUNT(*) > 15;       -- drop groups
   ```)
 ]
 
-#sec(last: true)[Python & SQL][
-  #codeblock(lang: "py61a", ```
-  import sqlite3
-  db = sqlite3.Connection('pets.db')
-  db.execute('CREATE TABLE IF NOT EXISTS pets (id, name);')
-  pets = db.execute("SELECT * FROM pets").fetchall()
-  for pet in pets:
-      print(pet)
-  ```)
-  #sub[SQL injection:] building a command by #sub[concatenating strings] lets input become code:
-  #codeblock(lang: "py61a", ```
-  name = "Robert'); DROP TABLE Students; --"
-  cmd = "INSERT INTO Students VALUES ('" + name + "');"
-  db.executescript(cmd)  # also runs DROP TABLE!
-  ```)
-  #sub[Fix:] pass values separately with #c("?") (never as code):
-  #codeblock(lang: "py61a", ```
-  db.execute("INSERT INTO Students VALUES (?)", [name])
-  ```)
+// ============================= WRITING =============================
+#sec[Writing SELECT Statements][
+  Describe the output table:
+  #enum(numbering: "1)",
+    [Determine which existing rows are needed to express the result (#s("FROM") & #s("WHERE"))],
+    [Form groups and determine which groups should appear as output rows (#s("GROUP BY") & #s("HAVING"))],
+    [Format the output rows (#s("SELECT"))])
+  #block(text(fill: rgb("#6b3fa0"))[
+    #sub[SELECT:] Values each output row contains (and column labels) \
+    #ind(2)#sub[FROM:] Source of input rows \
+    #ind(2)#sub[WHERE:] Which input rows \
+    #ind(2)#sub[GROUP BY:] Form output rows \
+    #ind(2)#sub[HAVING:] Which output rows
+  ])
 ]
