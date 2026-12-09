@@ -292,25 +292,29 @@ contexts:
     2
     ```),
   )
-  Once an iterator reaches the end, calling #kg("next") on it causes an error (#kg("StopIteration")). Calling #kg("iter") again on an iterable such as a list makes a new iterator.
-  #two[
+  Each item of an iterator is provided only once. Calling #kg("list") or #kg("sum") on an iterator provides all of its remaining items, and they aren't available again. Once an iterator reaches the end, calling #kg("next") on it causes an error (#kg("StopIteration")). A list can be iterated over many times: calling #kg("iter") again on it makes a new, separate iterator.
+  #two(cols: (auto, 1fr), gap: 12pt)[
     #py(```
     >>> s = [3, 4, 5]
     >>> t = iter(s)
     >>> next(t)
     3
-    >>> next(t)
-    4
-    ```)
-  ][
-    #py(```
     >>> u = iter(s)
     >>> next(u)
     3
+    >>> list(t)
+    [4, 5]
+    ```)
+  ][
+    #py(```
+    >>> list(t)  # used up
+    []
     >>> next(t)
-    5
-    >>> next(u)
+    StopIteration
+    >>> next(u)  # separate
     4
+    >>> list(s)  # unchanged
+    [3, 4, 5]
     ```)
   ]
   - A #sub[#c("for")] statement calls #kg("iter"), then #kg("next") until #c("StopIteration").
@@ -348,29 +352,7 @@ contexts:
     [8, 10]
     ```)
   ]
-]
-
-#sec[Using Up an Iterator][
-  Each item of an iterator is provided only #sub[once]. Calling #kg("next"), #kg("list"), #kg("sum"), or a #sub[#c("for")] statement on an iterator #sub[takes] its items, and they aren't available again. A list can be iterated over many times#[;] an iterator (such as the result of #kg("map")) is used up after one pass.
-  #two(cols: (auto, 1fr), gap: 12pt)[
-    #py(```
-    >>> s = [3, 4, 5]
-    >>> t = iter(s)
-    >>> next(t)
-    3
-    >>> list(t)
-    [4, 5]
-    ```)
-  ][
-    #py(```
-    >>> list(t)  # used up
-    []
-    >>> next(t)
-    StopIteration
-    >>> list(s)  # unchanged
-    [3, 4, 5]
-    ```)
-  ]
+  A function that iterates over its argument more than once does not work on an iterator, such as a #kg("map") object:
   #py(```
   def average(s):
       return sum(s) / len(list(s))
@@ -381,10 +363,11 @@ contexts:
   >>> average(map(lambda x: x * x, [3, 4, 5, 6]))
   ZeroDivisionError
   ```)
-  #text(fill: GREY)[For a #c("map"), #kg("sum(s)") takes every item, so #kg("list(s)") is #c("[]") and its length is 0. Fix: call #kg("s = list(s)") first.]
+
+  When the #c("average") function above is called on a #c("map") object, #kg("sum(s)") takes every item, so #kg("len(list(s))") is 0.
 ]
 
-#sec[all & any Stop Early][
+#sec[The all & any Functions Stop Early][
   #grid(columns: (auto, 1fr), column-gutter: 5pt,
     [#kg("all")#c("(iterable)")], [#c("True") if every value is a true value#[;] returns as soon as it reaches a #sub[false] value],
     [#kg("any")#c("(iterable)")], [#c("True") if some value is a true value#[;] returns as soon as it reaches a #sub[true] value],
@@ -400,8 +383,7 @@ contexts:
   )
   - #kg("print(-3)") displays #c("-3") and returns #c("None").
   - #c("None") is a false value, so #kg("all") returns #c("False") without checking any more values.
-  - The #kg("map") iterator is lazy, so it never calls #kg("print") on #c("-2"), #c("-1"), ...
-  - With #kg("any"), all six values are printed: every #c("None") is false, so #kg("any") never stops early.
+  - The #kg("map") iterator is lazy, so it never calls #kg("print") on #c("-2").
 ]
 
 // #####################################################################
@@ -421,7 +403,7 @@ contexts:
     place(top + left, dx: 135pt, dy: 0pt, box(width: 56pt, note(tail: left)[A #sub[column] has a name and a type]))
     place(top + left, dx: 135pt, dy: 21pt, box(width: 56pt, note(tail: left)[A #sub[row] has a value for each column]))
   }))
-  - A table (#sub[relation]) holds rows, like records of #sub[one variant].
+  - A table (#sub[relation]) holds rows.
   - Databases are a #sub[single source of truth] that keep data #sub[valid]: Atomicity, Consistency, Isolation, Durability.
   - SQL is #sub[declarative]: a query describes the #sub[result]. The database decides #sub[how] to compute it (e.g., using an #sub[index]).
 ]
@@ -557,9 +539,9 @@ contexts:
 
 
 #sec[Example: JOIN & GROUP BY][
-  #s("finals") has a row for each #s("hall") where a #s("course") holds its final. #s("sizes") has a row for each #s("room") with its number of #s("seats"). For each course with a final in at least two rooms, give its total number of seats. #gr[(Spring 2023 Final, Lecture 25)]
+  The #s("finals") table has a row for each #s("hall") where a #s("course") holds its final. The #s("sizes") table has a row for each #s("room") with its number of #s("seats"). For each course with a final in at least two rooms, give its total number of seats. #gr[(Spring 2023 Final, Lecture 25)]
   #grid(columns: (auto, auto, 1fr), column-gutter: 5pt,
-    [#sub[finals] #rtab(("hall", "course"), ("RSF", "C88C"), ("Wheeler", "C88C"), ("RSF", "C8"), ("Morgan", "C8"), ("RSF", "C104"), ([...], [...]))],
+    [#sub[finals] #rtab(("hall", "course"), ("RSF", "C88C"), ("Wheeler", "C88C"), ("RSF", "C8"), ("Wheeler", "C8"), ("Morgan", "C8"), ("RSF", "C104"), ([...], [...]))],
     [#sub[sizes] #rtab(("room", "seats"), ("RSF", "900"), ("Wheeler", "700"), ("Morgan", "100"), ([...], [...]))],
     [],
   )
@@ -580,8 +562,8 @@ contexts:
 // #####################################################################
 
 // ======================= TREES: TRACK ANCESTORS =====================
-#sec[#box(fill: CFILL, outset: (x: 1.5pt, y: 1.2pt), radius: 1.5pt)[Recursion] #h(3pt) Example: Pass Information Down a Tree][
-  To answer a question about a node that depends on its #sub[ancestors], give a helper function an extra argument that carries what's needed down the tree. #kg("bigs") counts the nodes whose labels are larger than all of their ancestors' labels#[;] #kg("x") is the largest label among #kg("a")'s ancestors.
+#sec[Tree Example: Pass Information Down a Tree][
+  To answer a question about a node that depends on its #sub[ancestors], create a helper function with an extra argument that holds the information needed lower down the tree. For example, #kg("bigs") counts the nodes whose labels are larger than all of their ancestors' labels#[;] #kg("x") is the largest label among #kg("a")'s ancestors.
   #py(size: 0.86em, ```
   def bigs(t: Tree[int]) -> int:
       def f(a: Tree[int], x: int) -> int:
@@ -605,44 +587,17 @@ contexts:
       for (k, v, big) in (("r","1",true),("a","4",true),("b","3",true),("a1","4",false),("a2","5",true),("b1","0",false),("b11","2",false)) {
         let (x, y) = N.at(k)
         place(top + left, dx: (x - 5) * 1pt, dy: (y - 5) * 1pt, circle(radius: 5pt,
-          fill: if big { rgb("#fdeb3b") } else { white }, stroke: 0.4pt,
+          fill: if big { CFILL } else { white }, stroke: 0.4pt,
           align(center + horizon, text(size: 5pt, top-edge: "cap-height", bottom-edge: "baseline", v))))
       }
     }),
-    text(fill: GREY)[Highlighted: the 4 nodes larger than all of their ancestors. The leaf #c("4") is not larger than its parent #c("4"), and the leaf #c("2") is not larger than its ancestor #c("3").],
+    text(fill: GREY)[Highlighted: the 4 nodes larger than all of their ancestors.],
   )
 ]
 
-// ===================== RECURSION: ACCUMULATE IN A LIST ===============
-#sec[Example: Build a List Using Recursion][
-  A recursive helper can #sub[append] results to a list defined in the enclosing function. Each call of #kg("f") either skips #kg("s.first") or adds it to #kg("total")#[;] at the end of the linked list, #kg("total") is one possible sum.
-  #py(size: 0.92em, ```
-  def all_odd_sums(s: LinkedList[int]) -> list[int]:
-      "Return all odd sums of some items in s, ascending."
-      sums = []
-      def f(s: LinkedList[int], total: int) -> None:
-          "Append each unique odd total + (a sum of some of s)."
-          if not isinstance(s, Link):
-              if total % 2 == 1 and total not in sums:
-                  sums.append(total)
-          else:
-              f(s.rest, total)            # skip s.first
-              f(s.rest, total + s.first)  # use s.first
-      f(s, 0)
-      return sorted(sums)
-  ```)
-  #py(```
-  >>> all_odd_sums(Link(1, Link(5, Link(3))))
-  [1, 3, 5, 9]
-  >>> all_odd_sums(Link(2, Link(1, Link(3))))
-  [1, 3, 5]
-  ```)
-  #text(fill: GREY)[The sums of some items of #c("(1 5 3)") are 0, 1, 3, 4, 5, 6, 8, 9. For #c("(2 1 3)"), the sum 3 is reached twice (#c("3") and #c("2+1")) but appended once.]
-]
-
 // ======================= MUTATION: NESTED LISTS ======================
-#sec[Example: Mutate a Nested List][
-  #kg("deep_map") replaces every non-list element #kg("x") of a nested list with #kg("f(x)"), using recursion for each nested list. It assigns to #kg("s[i]") instead of making new lists, and returns #c("None").
+#sec[List Example: Mutate a Nested List][
+  #kg("deep_map") replaces every non-list item #kg("x") of a nested list with #kg("f(x)"). It assigns to #kg("s[i]"), does not create any lists, and returns #c("None").
   #py(```
   def deep_map(f, s: list) -> None:
       for i in range(len(s)):
