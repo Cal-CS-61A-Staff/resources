@@ -205,6 +205,19 @@ contexts:
 #let part(title) = block(sticky: true, below: 4pt,
   box(fill: CFILL, outset: (x: 1.5pt, y: 1.2pt), radius: 1.5pt, text(weight: "bold", title)))
 #let two(a, b, cols: (1fr, 1fr), gap: 5pt) = grid(columns: cols, column-gutter: gap, a, b)
+// A section spanning columns 1 and 2 at the bottom of the page. Use it in
+// column 2: it is placed over the bottom of columns 1 and 2 (covering the
+// column rule between them), then the flow moves on to column 3. The columns
+// above it must leave room for it. `raise` lifts it off the page bottom.
+#let span2(title, body, raise: 0pt) = {
+  place(bottom + left, dx: -201pt, dy: -raise, block(width: 393pt, fill: white, outset: (bottom: raise), {
+    set align(top + left)  // place(bottom) would otherwise bottom-align grid cells
+    block(above: 0pt, below: 3.5pt, line(length: 100%, stroke: 0.4pt))
+    block(below: 4pt, text(weight: "bold", title))
+    body
+  }))
+  colbreak()
+}
 
 #let note(tail: none, size: 1em, body) = box(fill: CFILL, stroke: 0.5pt + CSTROKE, radius: 2.5pt,
   inset: (x: 2.5pt, top: 2pt, bottom: 1.6pt), {
@@ -362,8 +375,11 @@ contexts:
 // ============================ GLEAM BASICS ==========================
 #part[Gleam]
 #sec(rule: false)[][
-  #sub[Functional programming:] programs are data definitions and #sub[pure functions] that generate data.
-  - The bodies of Gleam functions are all #sub[expressions], which can be:
+  #sub[Functional programming:] programs are data definitions and pure functions that generate data.
+
+  The bodies of Gleam functions are all #sub[expressions].
+
+  Types of expression:
     - #box(width: 70pt)[Literal expressions:] #g("2")#h(8pt)#g("3.3")#h(8pt)#g("True")#h(8pt)#g("\"Hello\"")
     - #box(width: 70pt)[Call expressions:] #g("f(2, 3)")
     - #box(width: 70pt)[Let expressions:] #g("let x = 4")
@@ -385,8 +401,9 @@ contexts:
         }
         ```)
       ]
-  - #sub[No #kg("return") in Gleam.] Instead of multiple #kg("return") statements, Gleam returns the value of the #g("case") expression.
-  #two(cols: (auto, 1fr), gap: 5pt)[
+
+  #sub[No #kg("return") in Gleam.] Instead of multiple #kg("return") statements, Gleam returns the value of a #g("case"):
+  #two(cols: (auto, 1fr), gap: 18pt)[
     #sub[Python]
     #py(size: 0.94em, ```
     def fib(n):
@@ -395,7 +412,7 @@ contexts:
         elif n == 1:
             return 1
         else:
-            return fib(n - 2) + fib(n - 1)
+            return fib(n-2) + fib(n-1)
     ```)
   ][
     #sub[Gleam]
@@ -404,13 +421,13 @@ contexts:
       case n {
         0 -> 0
         1 -> 1
-        _ -> fib(n - 2)
-             + fib(n - 1)
+        _ -> fib(n-2)
+             + fib(n-1)
       }
     }
     ```)
   ]
-  - All values are #sub[immutable]. There are #sub[no] #kg("for")/#kg("while") statements, so recursion is required to iterate:
+  All Gleam values are #sub[immutable]. There are #sub[no] #kg("for")/#kg("while") statements, so recursion is required to iterate:
   // Matching lines of the two versions are side by side, joined by dashed lines. In `at`,
   // columns and rows count characters and lines of the code, from 0.
   #{
@@ -453,8 +470,8 @@ contexts:
       ```))
     })
   }
-  - Types are #sub[Capitalized] (#g("Int"), #g("Float"), #g("Bool"), #g("String"), #g("List(Int)")). The #sub[compiler checks types] before running (unlike Python's type hints): a mismatch won't compile.
-  - Type annotations are optional and can be inferred from uses.
+
+  Types are #sub[Capitalized]: #g("Int"), #g("Float"), #g("Bool"), #g("String"), #g("List(Int)"). The compiler checks types before running (unlike Python's type hints): a mismatch won't compile.
   #gl(```
   pub fn sum_squares(x: Int, y: Int) -> Int {
     x * x + y * y
@@ -463,21 +480,28 @@ contexts:
     echo sum_squares(3, 4)  // 25
   }
   ```)
-  - #g("echo") displays a value (like #kg("print")).
+
+  #g("echo") displays a value. It also evaluates to that value.
+
+  Built-in operators are used for specific types, except for #g("==") and #g("!="), which can be used to compare any two values that have the same type for equality.
+
   #text(size: 0.94em, grid(columns: (auto, auto, 1fr), column-gutter: 5pt, row-gutter: 1.5pt,
-    [Int], [#g("+ - * / %  < <= > >=")], gr[#g("7 / 2 == 3"), #g("-7 / 2 == -3")],
-    [Float], [#g("+. -. *. /.  <. <=. >. >=.")], gr[#g("7.0 /. 2.0 == 3.5")],
-    [Any type], [#g("== !=")], gr[by value (no #kg("is"))],
-    [Bool], [#g("&&") #gr[(and)] #g("||") #gr[(or)] #g("!") #gr[(not)]], [],
-    [String], [#g("<>") #gr[(concatenation)]], [],
+    [Int], [#g("+ - * / %  < <= > >=")], gr[e.g., #g("7 / 2 == 3")],
+    [Float], [#g("+. -. *. /.  <. <=. >. >=.")], gr[e.g., #g("7.0 /. 2.0 == 3.5")],
+    [Any type], [#g("== !=")], gr[compare for equality],
+    [Bool], [#g("&&") #g("||") #g("!")], gr[and, or, not],
+    [String], [#g("<>")], gr[concatenate strings],
   ))
-  - Int #g("/") #sub[truncates] toward zero (Python's #c("-7 // 2") is #c("-4")), and #g("1 / 0") is #g("0").
-  - #g("1 + 1.0") is a #sub[compile error]: Int and Float don't mix.
-  - #sub[No truthy/falsy:] #g("&&"), #g("||"), #g("!") and #g("if") guards need a #g("Bool") (not #g("0") or #g("[]")). #g("&&") and #g("||") short-circuit and always return a #g("Bool").
+
+  *Arithmetic*: #g("1 + 1.0") is a #sub[compile error]: Int and Float don't mix. #g("1 + float.round(1.0)") evaluates to 2.
+
+  *Division*: Int #g("/") truncates toward zero (Python's #c("-7 // 2") is #c("-4"), but Gleam's #c("-7 / 2") is #c("-3")); #g("1 / 0") is #g("0").
+
+  *Logic*: Only #g("Bool") values #g("True") and #g("False") can be used with #g("&&"), #g("||"), #g("!"), and #g("if") guards in #g("case") expressions.  #g("&&") and #g("||") short-circuit and always return a #g("Bool").
 ]
 
 #sec[Higher Order Functions][
-  - An #sub[anonymous function] can be created with #g("fn"): #box(g("fn(x, y) { x + y }"))
+  - An #sub[anonymous function] can be created with #g("fn"): #box[#g("fn(x, y) { x + y }")#ind(3)or#ind(3)#g("fn() { 5 }")]
   - A #sub[function type] can be declared with #g("fn"): #box(g("fn(Int, Int) -> Int"))
   // The callout is centered above the outlined type, which is centered 32 characters in.
   #block(below: 5pt, box(width: 64 * 0.602em, align(center,
@@ -487,7 +511,7 @@ contexts:
     fn(k) { n + k }
   }
   ```)
-  Calling #g("make_adder") returns a function, which can be called to add 3 and 4: #box(g("make_adder(3)(4)"))
+  Calling #g("make_adder") returns a function, which can be called to add 3 and 4: #g("make_adder(3)(4)") evaluates to 7.
 ]
 
 #sec[Let & Blocks][
@@ -535,7 +559,10 @@ contexts:
     code(X, 61, "}")
   })
 
+  A #g("let") does not affect a function defined before it.
+
   #two(cols: (58pt, 1fr), gap: 5pt)[
+    #sub[Python:]
     #py(```
     >>> x = 3
     >>> f = lambda: x
@@ -544,6 +571,7 @@ contexts:
     4
     ```)
   ][
+    #sub[Gleam:]
     #gl(```
     pub fn main() {
       let x = 3
@@ -553,12 +581,12 @@ contexts:
     }
     ```)
     // Compiler warning, level with let x = 4 (the fourth line).
-    #let y = 3.5 * 1.19 * BASE
+    #let y = 4.5 * 1.19 * BASE + 3pt  // + the "Gleam:" label line and block spacing
     #place(top + left, line(start: (11.4 * 0.602 * BASE, y), end: (66pt, y), stroke: (paint: DOT, thickness: 0.5pt, dash: (0.8pt, 0.8pt))))
     #place(top + left, dx: 70pt, dy: y - 11pt, box(height: 22pt, align(horizon,
       note(tail: left, size: 0.92em)[#sub[Compiler warning:]\ This variable is\ never used])))
   ]
-  A #sub[block] #c("{ ... }") evaluates to its #sub[last expression]. A #g("let") inside a block isn't visible outside it. Blocks also group arithmetic (Gleam uses #c("{ }"), not #c("( )")).
+  A #sub[block] #c("{ ... }") evaluates to its #sub[last expression]. A #g("let") inside a block isn't visible outside it. Blocks also group arithmetic: Gleam uses #c("{ }"), not #c("( )") for this.
   #gl(```
   pub fn quadratic(x: Int, a: Int, b: Int, c: Int) -> Int {
     let ax2 = {
@@ -573,7 +601,7 @@ contexts:
 
 // ============================== CASE ===============================
 #sec[Case Expressions][
-  Gleam's only conditional. Evaluates to the body of the #sub[first arm whose pattern matches] the subject. The compiler requires the arms to cover #sub[every possible value].
+  Evaluates to the body of the #sub[first arm whose pattern matches] the subject. The compiler requires the arms to cover #sub[every possible value] of the expression after #g("case").
   #two(cols: (1fr, 1fr), gap: 4pt)[
     #gl(```
     case n {
@@ -597,7 +625,7 @@ contexts:
       0, 0 -> "Both are zero"
       0, _ -> "First is zero"
       _, 0 -> "Second is zero"
-      _, _ -> "Neither are zero"
+      _, _ -> "Neither is zero"
     }
     ```)
     // Callout for the outlined subjects, to the right of the arms.
@@ -610,7 +638,7 @@ contexts:
 
 // ============================== LISTS ==============================
 #sec[Lists][
-  Gleam lists are #sub[linked lists] (like MT2's #c("Link")): #g("[first, ..rest]") is like #c("Link(first, rest)") and #g("[]") is like #c("()"). All items have the #sub[same type].
+  Gleam lists are #sub[linked lists] (like Python's #c("Link")): #g("[first, ..rest]") is like #c("Link(first, rest)") and #g("[]") is like #c("()"). All items in a list must have the #sub[same type].
   - #g("[]") is empty.
   - #g("[1, 3, ..s]") puts #c("1, 3") in front of list #c("s").
   - #sub[No] #c(".first"), #c(".rest"), or indexing: use #sub[list patterns].
@@ -637,8 +665,24 @@ contexts:
   )
 ]
 
-#sec[List Examples][
-  #gl(```
+#span2(raise: 2 * 1.19 * BASE)[List Examples][
+  #two(cols: (192pt, 192pt), gap: 9pt, gl(```
+  /// Add up the numbers in s
+  fn sum_list(s: List(Int)) -> Int {
+    case s {
+      [] -> 0
+      [first, ..rest] -> first + sum_list(rest)
+    }
+  }
+  sum_list([2, 4, 6])  // 12
+
+  /// Double each odd number in s; drop the evens
+  fn double_all_odds(s: List(Int)) -> List(Int) {
+    let odds = list.filter(s, fn(x) { x % 2 != 0 })
+    list.map(odds, fn(x) { 2 * x })
+  }
+  double_all_odds([1, 2, 3, 4, 5])  // [2, 6, 10]
+  ```), gl(```
   /// s and t are equal, or one is a prefix of the other
   fn matches(s: List(a), t: List(a)) -> Bool {
     case s, t {
@@ -647,6 +691,9 @@ contexts:
       _, _ -> True
     }
   }
+  matches([1, 2], [1, 2, 3])  // True
+  matches([1, 2], [1, 3])     // False
+
   /// Remove up to the first n items of s
   fn drop(s: List(a), n: Int) -> List(a) {
     case n, s {
@@ -655,13 +702,14 @@ contexts:
       _, [_, ..rest] -> drop(rest, n - 1)
     }
   }
-  ```)
+  drop([5, 6, 7], 2)  // [7]
+  ```))
 ]
 
 // ============================== RESULTS =============================
-#sec[Results, Options & Dicts][
+#sec[Results][
   #sub[Value-based error handling:] instead of raising errors, a function returns a #g("Result(value, error)"): #linebreak()
-  #g("Ok(value)") for success or #g("Error(error)") for failure. Gleam programs do not run until the compiler confirms that all errors are handled.
+  #g("Ok(value)") for success or #g("Error(error)") for failure.
 
   To process a result, write:
   #gl(```
@@ -681,14 +729,11 @@ contexts:
     }
   }
   ```)
-  #g("list.try_map(xs, f)"): #c("f") returns a #g("Result"). It returns #g("Ok") of all the values, or the #sub[first] #g("Error").
-  #gl(size: 0.97em, ```
-  // int.parse(string: String) -> Result(Int, Nil)
-  list.try_map(["1", "2", "3"], int.parse)   // Ok([1, 2, 3])
-  list.try_map(["1", "two", "3"], int.parse) // Error(Nil)
-  ```)
-  #g("Option(a)") (#g("gleam/option")): #g("Some(x)") or #g("None").#linebreak()
-  #sub[Dicts] (#g("import gleam/dict.{type Dict}")): #g("Dict")s are #sub[immutable].
+]
+
+// =============================== DICTS ==============================
+#sec[Dicts][
+  #g("Dict")s (#g("import gleam/dict.{type Dict}")) are #sub[immutable].
   #grid(columns: (auto, 1fr), column-gutter: 5pt, row-gutter: 1.2pt,
     [#g("dict.new()")], [empty dict],
     [#g("dict.insert(d, k, v)")], [a #sub[new] dict: #c("d") plus #c("k") → #c("v")],
@@ -699,9 +744,7 @@ contexts:
 
 // ======================== ALGEBRAIC DATA TYPES =====================
 #sec[Algebraic Data Types][
-  - #sub[Product] types build new types by #sub[combining].
-  - #sub[Sum] types build new types by #sub[choosing].
-  - An #sub[algebraic data type] is a type formed using these two methods.
+  A type (such as #g("Contact")) has a name and a list of variants. Each variant (such as #g("EmailOnly")) has a list of fields that must have types and optionally have names.
   #gl(```
   pub type Contact {
     EmailOnly(email: String)
@@ -712,9 +755,12 @@ contexts:
     User(name: String, contact: Contact)
   }
   ```)
-  - #g("User") is a #sub[product type]: it is a name #sub[and] a #g("Contact").
-  - #g("Contact") is a #sub[sum type]: it chooses between one of 3 variants.
-  A #kg("case") pattern gives local names to the fields (also "attributes") of each variant:
+
+  A value of a type is called a #sub[record], and is created using a variant: #g("EmailOnly(\"oski@berkeley.edu\")").
+
+  A #sub[record update] #g("Both(..c, phone: 5551234)") for an existing #g("Both") record #g("c") creates a new #g("Both") record with the same fields as #c("c"), except that #c("phone") is updated to 5551234.
+
+  A #kg("case") pattern gives local names (such as #g("e") below) to the fields of each variant:
   #gl(```
   pub fn contact(user: User) -> String {
     case user.contact {
@@ -725,8 +771,10 @@ contexts:
   contact(User("Oski", EmailOnly("oski@berkeley.edu")))
   // "mailto:oski@berkeley.edu"
   ```)
-  - #g("EmailOnly(..) as c -> \"mailto:\" <> c.email") names the whole record #c("c"), so its attributes can be accessed through dot expressions. #c("..") ignores the fields.
-  - #g("user.contact.email") is #sub[not allowed] because #c("user.contact") may not have an #c("email").
+  - #g("EmailOnly(..) as c -> \"mailto:\" <> c.email") names the whole record #c("c"), so its attributes can be accessed through dot expressions. The #c("..") matches any fields.
+  - #g("user.contact.email") is #sub[not allowed] because #c("user.contact") may not have an #c("email") field; #g("PhoneOnly") doesn't have one.
+
+  Lowercase names in type definitions are type variables.
 ]
 
 #sec[Type Example: Nested Lists][
@@ -750,9 +798,9 @@ contexts:
 
 // ============================ RECURSION ============================
 #sec[Tail Recursion][
-  A call is in a #sub[tail context] if its value is #sub[returned directly] with no work left: the body of a function (after any #g("let")s), or the result of a #g("case") arm that is itself in a tail context.
+  A call is in a #sub[tail context] if its value is #sub[returned directly] with no work left: the body of a function (after any #g("let")s), or the result of a #g("case") arm if the case itself is in a tail context.
 
-  Below, the calls in #g("fib(n - 2) + fib(n - 1)") are #sub[not] tail calls (the #c("+") still waits). #g("fib_iter(...)") is.
+  Below, the calls in #g("fib(n - 2) + fib(n - 1)") are #sub[not] tail calls (because their values must be combined by #c("+")). #g("fib_iter(...)") is a tail call.
 
   A #sub[tail-recursive] language runs tail calls in constant space, as efficiently as a #kg("while") loop. (Gleam compiled to JavaScript turns tail calls into #kg("while") loops.) #sub[Recipe:] add #sub[accumulator] parameters in a top-level helper.
   #grid(columns: (84pt, 1fr), column-gutter: 2pt,
@@ -778,9 +826,28 @@ contexts:
   )
 ]
 
-#sec[External Functions][
-  Gleam compiles to JavaScript, which allows mutation. #g("@external(javascript, ...)") calls a JavaScript function, so a #sub[mutable] Gleam object is possible (e.g., a #g("Cache") for memoization).
+// ============================= TUPLES ===============================
+#sec[Tuples][
+  A #sub[tuple] such as #g("#(3, \"three\")") (type #g("#(Int, String)")) holds a fixed number of values. Get items with #g("t.0") or #g("t.1") or a #sub[tuple pattern].
+  #two(gl(```
+  let t = #(3, "three")
+  t.0              // 3
+  let #(n, s) = t  // n is 3
+  ```), gl(```
+  case t {
+    #(0, _) -> "zero"
+    #(_, s) -> s
+  }
+  ```))
+]
 
+// =========================== TYPE ALIASES ===========================
+#sec[Type Aliases][
+  #g("type Name = ...") gives another name to an existing type. (#g("type Name { ... }") creates a new type.)
+  #gl(```
+  pub type Point = #(Int, Int)
+  pub type Cache = Dict(Int, Int)
+  ```)
 ]
 
 // ========================= INTERPRETERS ============================
@@ -808,22 +875,26 @@ contexts:
 
   #sub[Model–View–Update] (from Elm, used by #sub[Lustre] in Gleam):
   - #sub[model]: a type describing the app's #sub[entire logical state]
-  - #g("view(model)"): the tree of elements to display, each annotated with the #sub[message] it sends when the user interacts
+  - #g("view(model)"): returns the tree of elements to display on the page, each annotated with the #sub[message] it sends when the user interacts with it
   - #g("update(model, msg)"): returns an updated model (plus any #sub[effects], which can send more messages). Then the framework calls #g("view") and #sub[edits the DOM efficiently].
 ]
 
 // ========================= ANIMATOR EVALUATOR ======================
 #sec(key: true)[Animator Project: the Evaluator][
   An interpreter for a subset of Gleam, written in Gleam (so it runs in the browser and can limit steps and recursion depth).
-  #align(center)[source #sym.arrow.r #sub[parse] #sym.arrow.r #g("Expr") (a syntax tree) #sym.arrow.r #sub[eval] #sym.arrow.r #g("Value")]
+  #{
+    let val(body) = box(fill: CFILL, stroke: 0.5pt + CSTROKE, radius: 2pt, inset: (x: 3pt, y: 2pt), outset: (y: 0.5pt), body)
+    let step(f) = box($attach(stretch(->, size: #3.6em), t: display(#text(fill: rgb("#0066bb"), raw(f))))$)
+    align(center)[#val[source code] #step("parse") #val[#g("Expr") (a syntax tree)] #step("eval") #val[#g("Value")]]
+  }
+  Implementation details:
   - Operators are #sub[names of built-in functions]: #g("x > 5") is a #g("Call").
   - A name like #g("list.length") is #sub[one] #g("Var"), not a field access.
 ]
 
 #sec[Expressions][
-  The #sub[abstract syntax tree] for some expression in a program is represented by an #sub(g("Expr")) value.
+  An expression is represented by an #sub(g("Expr")) value.
 
-  A simple but useful subset of Gleam:
   #typefig("Example expressions:", "Expr", (
     ("x", "Var(String)"),
     ("True", "LiteralBool(Bool)"),
@@ -848,7 +919,7 @@ contexts:
     g("f(5)"), g("Call(Var(\"f\"), [LiteralInt(5)])"),
     g("fn(x) { x }"), g("Lambda([\"x\"], Var(\"x\"))"),
     g("[1, ..s]"), g("LiteralList([LiteralInt(1)], Some(Var(\"s\")))"),
-    [#g("let y = 3") \ #g("y")], g("Let(\"y\", LiteralInt(3), Var(\"y\"))"),
+    [#g("let y = 3") \ #g("y + 1")], g("Let(\"y\", LiteralInt(3), Call(Var(\"+\"), [Var(\"y\"), LiteralInt(1)]))"),
   ))
   #block(below: 1pt, text(size: 0.9em, h(22 * 0.602em) + g("pub type Arm = #(Pattern, Expr)")))
   #typefig("Example patterns:", "Pattern", (
@@ -860,6 +931,13 @@ contexts:
     ("", "      rest: Option(String))"),
   ))
   Patterns are #sub[matched], never evaluated.
+
+  #g("pub type Option(a) { Some(a) None }") (from #c("gleam/option")) marks a value that may be #sub[absent]. A list pattern's #c("rest") is #g("Some(..)") only if it has a #g("..rest"):
+  #text(size: 0.95em, table(columns: (auto, 1fr), inset: (x: 2pt, y: 0.6pt), fill: (x, y) => if y == 0 { HEAD },
+    [*Gleam*], [*Pattern*],
+    g("[a, 2]"), g("PList([PVar(\"a\"), PInt(2)], None)"),
+    g("[a, 2, ..t]"), g("PList([PVar(\"a\"), PInt(2)], Some(\"t\"))"),
+  ))
 ]
 
 #sec[Values][
@@ -868,7 +946,7 @@ contexts:
     ("True", "VBool(Bool)"),
     ("61", "VInt(Int)"),
     ("[1, 2]", "VList(List(Value))"),
-    ("Position(5, 10)", "VData(tag: String, fields: List(Value))"),
+    ("Point(5, 10)", "VData(tag: String, fields: List(Value))"),
     ("fn (x) {x > 5}", "VFunc(Callable)"),
   ))
   #text(size: 0.95em, table(columns: (auto, 1fr), inset: (x: 2pt, y: 0.6pt), fill: (x, y) => if y == 0 { HEAD },
@@ -899,7 +977,7 @@ contexts:
     Global(bindings: GlobalFrame)
   }
   ```)
-  An environment is a #sub[chain of frames], like an environment diagram: #g("Local(bindings, parent)") is a frame whose #c("parent") is the next frame in the chain (like #c("f1 [parent=Global]")).
+  An environment is a #sub[sequence of frames], like an environment diagram: #g("Local(bindings, parent)") is a frame whose #c("parent") is the next frame in the sequence (like #c("f1 [parent=Global]")).
   - #g("lookup(env, name)"): #g("Ok(value)") for the #sub[first] frame with the name, or an #g("Error").
   - #g("extend(env, [#(name, value)])"): an environment that also binds the name.
 ]
@@ -907,21 +985,22 @@ contexts:
 #sec[eval & apply][
   // Comments are placed at (column, row), counting characters and lines of the code from 0.
   #{
-    set text(size: 0.81em)
+    set text(size: 0.9em)
     show regex("\b(Expr|Value)\b"): set text(weight: "bold")
     let com(col, row, body) = place(top + left, dx: col * 0.602em, dy: row * 1.19em, text(fill: CTEXT, body))
     let fun(name) = underline(sub(name))
     block(width: 100%, {
-      com(34, 5)[\// Evaluate & combine the\ \// #sub[elems] and #sub[rest]]
-      com(34, 7)[\// Evaluate the #sub[fn_expr] &\ \// #sub[operands], then call #fun[apply]]
-      com(34, 9)[\// Construct a UserFn("lambda", \.\.\.)]
-      com(34, 10)[\// Evaluate #sub[s], then match its\ \// value to one of the #sub[arms]]
-      com(34, 12)[\// Evaluate #sub[v], bind its value to #sub[x],\ \// and then evaluate #sub[body]]
-      com(34, 14)[\// Evaluate #sub[record], make sure it's\ \// a #sub[VData], and get a #sub[field]]
-      com(6, 21)[\// Call #sub[run] (a Gleam function) on #sub[args]]
-      com(6, 23)[\// Make a Local frame e, then #fun[eval]\(body, e)]
+      com(34, 6)[\// Evaluate & combine the\ \// #sub[elems] and #sub[rest]]
+      com(34, 8)[\// Evaluate the #sub[fn_expr] &\ \// #sub[operands], then call #fun[apply]]
+      com(34, 10)[\// Make UserFn("lambda", \.\.\.)]
+      com(34, 11)[\// Evaluate #sub[s], then match its\ \// value to one of the #sub[arms]]
+      com(34, 13)[\// Evaluate #sub[v], bind it to #sub[x],\ \// and then evaluate #sub[body]]
+      com(34, 15)[\// Evaluate #sub[record], which must\ \// be a #sub[VData], and get a #sub[field]]
+      com(6, 23)[\// Call #sub[run] (a Gleam function) on #sub[args]]
+      com(6, 25)[\// Make a Local frame e, then #fun[eval]\(body, e)]
       gl(```
-      fn eval(expr: Expr, env: Env) -> Result(Value, EvalError) {
+      fn eval(expr: Expr, env: Env)
+        -> Result(Value, EvalError) {
         case expr {
           Var(name) -> lookup(env, name)
           LiteralBool(b) -> Ok(VBool(b))
@@ -939,7 +1018,8 @@ contexts:
 
         }
       }
-      pub fn apply(f: Value, args: List(Value)) -> Result(Value, EvalError) {
+      pub fn apply(f: Value, args: List(Value))
+        -> Result(Value, EvalError) {
         case f {
           VFunc(Builtin(name, num_args, run)) ->
 
@@ -974,6 +1054,22 @@ contexts:
   - A table (#sub[relation]) holds rows, like records of #sub[one variant].
   - Databases are a #sub[single source of truth] that keep data #sub[valid]: Atomicity, Consistency, Isolation, Durability.
   - SQL is #sub[declarative]: a query describes the #sub[result]. The database decides #sub[how] to compute it (e.g., using an #sub[index]).
+]
+
+// ============================= WRITING =============================
+#sec[Writing SELECT Statements][
+  Describe the output table:
+  #enum(numbering: "1)",
+    [Determine which existing rows are needed to express the result (#s("FROM") & #s("WHERE"))],
+    [Form groups and determine which groups should appear as output rows (#s("GROUP BY") & #s("HAVING"))],
+    [Format the output rows (#s("SELECT"))])
+  #block(text(fill: rgb("#6b3fa0"))[
+    #sub[SELECT:] Values each output row contains (and column labels) \
+    #ind(2)#sub[FROM:] Source of input rows \
+    #ind(2)#sub[WHERE:] Which input rows \
+    #ind(2)#sub[GROUP BY:] Form output rows \
+    #ind(2)#sub[HAVING:] Which output rows
+  ])
 ]
 
 // ============================== SELECT =============================
@@ -1081,7 +1177,7 @@ contexts:
     }
   }))
   #sq(```
-  -- actors who played more than 15 characters
+  -- actors who played more than 15 roles
   SELECT nconst, COUNT(*) FROM principals
     WHERE category = "actor"    -- drop rows
     GROUP BY nconst
@@ -1089,18 +1185,3 @@ contexts:
   ```)
 ]
 
-// ============================= WRITING =============================
-#sec[Writing SELECT Statements][
-  Describe the output table:
-  #enum(numbering: "1)",
-    [Determine which existing rows are needed to express the result (#s("FROM") & #s("WHERE"))],
-    [Form groups and determine which groups should appear as output rows (#s("GROUP BY") & #s("HAVING"))],
-    [Format the output rows (#s("SELECT"))])
-  #block(text(fill: rgb("#6b3fa0"))[
-    #sub[SELECT:] Values each output row contains (and column labels) \
-    #ind(2)#sub[FROM:] Source of input rows \
-    #ind(2)#sub[WHERE:] Which input rows \
-    #ind(2)#sub[GROUP BY:] Form output rows \
-    #ind(2)#sub[HAVING:] Which output rows
-  ])
-]
